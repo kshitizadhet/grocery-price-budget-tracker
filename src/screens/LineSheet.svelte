@@ -19,9 +19,6 @@
   } = $props();
 
   let open = $state(true);
-  $effect(() => {
-    if (!open) onclose();
-  });
 
   const num = new Intl.NumberFormat('nb-NO', { maximumFractionDigits: 3, useGrouping: false });
   const UNITS: InputUnit[] = ['kg', 'g', 'l', 'dl', 'ml', 'stk'];
@@ -106,7 +103,7 @@
   const compareLabels: [CompareBy, string][] = [['weight', 'Per kg'], ['volume', 'Per litre'], ['item', 'Per item']];
 </script>
 
-<Sheet bind:open title={init ? 'Edit line' : 'Add line'}>
+<Sheet bind:open onclosed={onclose} title={init ? 'Edit Line' : 'Add Line'} action={{ label: 'Done', disabled: !built, run: done }}>
   {#if init?.rawText}
     <p class="raw">On receipt: <code>{init.rawText}</code></p>
   {/if}
@@ -126,7 +123,7 @@
       {#if product}
         <div class="row">
           <div class="grow">{product.name}</div>
-          <button class="btn plain" onclick={() => (productId = null)}>Change</button>
+          <button class="link" onclick={() => (productId = null)}>Change</button>
         </div>
       {:else}
         <label class="field search" for="product-search">
@@ -134,10 +131,10 @@
           <input id="product-search" placeholder="Search or create a product" bind:value={query} autocomplete="off" oninput={() => (creating = false)} />
         </label>
         {#each matches as p (p.id)}
-          <button class="row pick" onclick={() => { productId = p.id; query = ''; }}>{p.name}</button>
+          <button class="row" onclick={() => { productId = p.id; query = ''; }}>{p.name}</button>
         {/each}
         {#if q && !exactMatch && !creating}
-          <button class="row pick create" onclick={startCreate}>＋ Create “{query.trim()}”</button>
+          <button class="row action" onclick={startCreate}>Create “{query.trim()}”</button>
         {/if}
         {#if creating}
           <label class="field" for="new-cat">
@@ -147,17 +144,18 @@
             </select>
           </label>
           <div class="row">
-            <div class="segmented grow" role="group" aria-label="Compare price">
+            <span class="grow">Compare</span>
+            <div class="segmented compact" role="group" aria-label="Compare price">
               {#each compareLabels as [value, label]}
                 <button aria-pressed={newCompare === value} onclick={() => (newCompare = value)}>{label}</button>
               {/each}
             </div>
           </div>
-          <div class="row"><button class="btn block" onclick={create}>Create product</button></div>
+          <button class="row action" onclick={create}>Create Product</button>
         {/if}
-        {#if !q}<div class="row sub">Optional: leave it unmatched and map it later.</div>{/if}
       {/if}
     </div>
+    {#if !product && !q}<p class="group-note">Optional. You can leave it unmatched and match it later.</p>{/if}
   {/if}
 
   {#if kind === 'product' || kind === 'other'}
@@ -182,29 +180,27 @@
   <div class="group">
     <MoneyInput id="price" label={kind === 'pant_return' ? 'Returned' : 'Price'} bind:value={price} />
     {#if kind !== 'pant_return'}
-      <MoneyInput id="discount" label="Discount" placeholder="none" bind:value={discount} />
-      <div class="field paid"><span>Paid</span><output class="num">{built ? formatNOK(built.paid) : '–'}</output></div>
+      <MoneyInput id="discount" label="Discount" placeholder="0,00" bind:value={discount} />
+      {#if discount}<div class="field paid"><span>Paid</span><output class="num">{built ? formatNOK(built.paid) : '–'}</output></div>{/if}
     {/if}
   </div>
   {#if discountBad}<p class="error" role="alert">The discount is larger than the price.</p>{/if}
   {#if preview}<p class="preview num">{preview}</p>{/if}
 
-  <div class="actions">
-    {#if ondelete}<button class="btn danger" onclick={() => { ondelete?.(); open = false; }}>Delete line</button>{/if}
-    <button class="btn grow" disabled={!built} onclick={done}>Done</button>
-  </div>
+  {#if ondelete}
+    <div class="group">
+      <button class="row destructive" onclick={() => { ondelete?.(); open = false; }}>Delete Line</button>
+    </div>
+  {/if}
 </Sheet>
 
 <style>
-  .raw { margin: 0 16px 12px; font-size: 13px; color: var(--text-2); }
+  .raw { margin: 0 32px 12px; font-size: var(--fs-foot); color: var(--text-2); }
   code { font-family: ui-monospace, Menlo, monospace; color: var(--text); }
   .search > input { text-align: left; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .pick { width: calc(100% - 16px); border: 0; background: none; font: inherit; text-align: left; }
-  .create { color: var(--accent); }
-  .field .unit { flex: none; width: auto; direction: ltr; padding-left: 4px; }
+  .field .unit { flex: none; width: auto; direction: ltr; padding-left: 2px; color: var(--accent); }
   .paid output { flex: 1; text-align: right; font-weight: 600; }
-  .preview { margin: -12px 32px 16px; color: var(--accent); font-size: 15px; font-weight: 500; }
-  .actions { display: flex; gap: 10px; margin: 8px 16px 0; }
-  .grow { flex: 1; }
+  .preview { margin: -16px 32px 24px; color: var(--accent); font-size: var(--fs-sub); font-weight: 500; }
+  .compact { margin: 0; flex: none; }
+  .compact button { padding: 4px 10px; }
 </style>

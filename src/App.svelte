@@ -1,26 +1,42 @@
 <script lang="ts">
+  import { flushSync } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
-  import { go, parse, type Tab } from './router';
-  import { toast } from './ui/toast.svelte';
-  import ShoppingList from './screens/ShoppingList.svelte';
+  import { go, isEditor, parse, transition, type Tab } from './router';
   import Receipts from './screens/Receipts.svelte';
   import Spending from './screens/Spending.svelte';
-  import More from './screens/More.svelte';
+  import { loadEditor } from './screens/lazy';
+  import Icon, { type IconName } from './ui/Icon.svelte';
+  import { reducedMotion } from './ui/spring';
+  import { toast } from './ui/toast.svelte';
 
   let route = $state(parse(location.hash));
-  const tab = $derived(route.tab);
-  // The receipt editor covers the screen: keep VoiceOver and keyboard out of what's behind it.
-  const editing = $derived(tab === 'receipts' && (route.rest[0] === 'new' || route.rest[1] === 'edit'));
-
-  const screens = { list: ShoppingList, receipts: Receipts, spending: Spending, more: More };
-  const Screen = $derived(screens[tab]);
-
-  const items: { tab: Tab; label: string; icon: string }[] = [
-    { tab: 'list', label: 'List', icon: '☑︎' },
-    { tab: 'receipts', label: 'Receipts', icon: '🧾' },
-    { tab: 'spending', label: 'Spending', icon: '◔' },
-    { tab: 'more', label: 'More', icon: '•••' },
+  const editing = $derived(isEditor(route));
+  const screens = { receipts: Receipts, spending: Spending };
+  const Screen = $derived(screens[route.tab]);
+  const items: { tab: Tab; label: string; icon: IconName }[] = [
+    { tab: 'receipts', label: 'Receipts', icon: 'receipt' },
+    { tab: 'spending', label: 'Spending', icon: 'chart' },
   ];
+
+  // Spatial transitions between screens where the browser supports them (Safari 18+).
+  function navigate() {
+    const next = parse(location.hash);
+    const kind = transition(route, next);
+    if (kind === 'none' || !document.startViewTransition || reducedMotion()) {
+      route = next;
+      return;
+    }
+    document.documentElement.dataset.nav = kind;
+    document.startViewTransition(() => {
+      route = next;
+      flushSync();
+    }).finished.finally(() => delete document.documentElement.dataset.nav);
+  }
+
+  $effect(() => {
+    const t = setTimeout(loadEditor, 800);
+    return () => clearTimeout(t);
+  });
 
   // On iOS the installed app and a Safari tab have separate storage (ARCHITECTURE §5).
   const standalone =
@@ -35,151 +51,93 @@
   const { needRefresh, updateServiceWorker } = useRegisterSW();
 </script>
 
-<svelte:window onhashchange={() => (route = parse(location.hash))} />
+<svelte:window onhashchange={navigate} />
 
-<div class="shell">
-  <nav aria-label="Main" inert={editing}>
-    {#each items.slice(0, 2) as item}
-      <a href="#/{item.tab}" aria-current={tab === item.tab ? 'page' : undefined}>
-        <span class="icon" aria-hidden="true">{item.icon}</span>{item.label}
-      </a>
-    {/each}
-    <!-- Manual entry only for now; photo capture arrives with AI extraction. -->
-    <button class="add" onclick={() => go('receipts/new')} aria-label="Add receipt">+</button>
-    {#each items.slice(2) as item}
-      <a href="#/{item.tab}" aria-current={tab === item.tab ? 'page' : undefined}>
-        <span class="icon" aria-hidden="true">{item.icon}</span>{item.label}
-      </a>
-    {/each}
-  </nav>
+<nav class="tabbar" aria-label="Main" inert={editing}>
+  <a href="#/receipts" aria-current={route.tab === 'receipts' ? 'page' : undefined}><Icon name={items[0].icon} />{items[0].label}</a>
+  <!-- Manual entry for now; photo capture arrives with AI extraction. -->
+  <button class="add" onclick={() => go('receipts/new')}>
+    <span class="disc"><Icon name="plus" size={20} stroke={2.4} /></span>Add
+  </button>
+  <a href="#/spending" aria-current={route.tab === 'spending' ? 'page' : undefined}><Icon name={items[1].icon} />{items[1].label}</a>
+</nav>
 
-  <main>
-    {#if showInstall}
-      <div class="banner" role="note" inert={editing}>
-        <div>
-          <strong>Add to Home Screen</strong>
-          <p>Tap Share, then “Add to Home Screen”. Data entered in this browser tab is kept separately from the installed app.</p>
-        </div>
-        <button onclick={dismissInstall} aria-label="Dismiss">✕</button>
-      </div>
-    {/if}
-    <Screen rest={route.rest} />
-  </main>
-
-  {#if toast.current}
-    <div class="toast" role="status">
-      {toast.current.text}
-      {#if toast.current.action}
-        <button onclick={() => { toast.current?.action?.run(); toast.current = null; }}>{toast.current.action.label}</button>
-      {/if}
-    </div>
-  {:else if $needRefresh}
-    <div class="toast" role="status">
-      New version available
-      <button onclick={() => updateServiceWorker(true)}>Reload</button>
-    </div>
+<main>
+  <Screen rest={route.rest} />
+  {#if showInstall}
+    <aside class="install" inert={editing}>
+      <p><strong>Install this app</strong> from Safari: Share, then Add to Home Screen. Data in this tab stays separate from the installed app.</p>
+      <button class="link" onclick={dismissInstall}>Hide</button>
+    </aside>
   {/if}
-</div>
+</main>
+
+{#if toast.current}
+  <div class="toast" role="status">
+    <span>{toast.current.text}</span>
+    {#if toast.current.action}
+      <button onclick={() => { toast.current?.action?.run(); toast.current = null; }}>{toast.current.action.label}</button>
+    {/if}
+  </div>
+{:else if $needRefresh}
+  <div class="toast" role="status">
+    <span>A new version is ready</span>
+    <button onclick={() => updateServiceWorker(true)}>Reload</button>
+  </div>
+{/if}
 
 <style>
-  main {
-    padding-top: env(safe-area-inset-top);
-    padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 16px);
-    max-width: 680px;
-    margin: 0 auto;
-  }
-  nav {
-    position: fixed;
-    inset: auto 0 0 0;
-    z-index: 10;
-    display: flex;
-    justify-content: space-around;
-    align-items: center;
+  main { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 24px); max-width: 680px; margin: 0 auto; }
+
+  .tabbar {
+    position: fixed; inset: auto 0 0 0; z-index: 10;
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--bar);
     backdrop-filter: saturate(180%) blur(20px);
     -webkit-backdrop-filter: saturate(180%) blur(20px);
-    border-top: 0.5px solid var(--separator);
+    box-shadow: 0 -0.5px 0 var(--separator);
+    view-transition-name: tabbar;
   }
-  nav a {
-    flex: 1;
-    min-height: 44px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    font-size: 10px;
-    font-weight: 500;
-    color: var(--text-2);
-    text-decoration: none;
+  .tabbar a, .add {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    font-size: var(--fs-cap); font-weight: 500; color: var(--text-2); text-decoration: none;
+    border: 0; background: none; padding: 0;
   }
-  nav a[aria-current='page'] { color: var(--accent); }
-  .icon { font-size: 22px; line-height: 1; }
-  .add {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    border: 0;
-    background: var(--accent);
-    color: #fff;
-    font-size: 30px;
-    line-height: 1;
-    box-shadow: 0 2px 8px #0003;
-    flex: none;
-  }
+  .tabbar a[aria-current='page'] { color: var(--accent); }
+  .tabbar a:active, .add:active { opacity: 0.5; }
+  .add { color: var(--accent); }
+  .disc { display: grid; place-items: center; width: 26px; height: 24px; border-radius: 8px; background: var(--accent); color: #fff; }
 
-  .banner {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    margin: 12px 16px 4px;
-    padding: 12px 14px;
-    background: var(--surface);
-    border-radius: var(--radius);
-    font-size: 15px;
-  }
-  .banner p { margin: 2px 0 0; color: var(--text-2); }
-  .banner button { border: 0; background: none; color: var(--text-2); min-width: 44px; min-height: 44px; margin: -12px -14px 0 0; }
+  .install { display: flex; align-items: flex-start; gap: 8px; margin: 40px 16px 0; padding: 12px 8px 12px 16px; border-radius: var(--radius); background: var(--fill); font-size: var(--fs-foot); color: var(--text-2); }
+  .install p { margin: 0; flex: 1; padding-top: 1px; }
+  .install strong { color: var(--text); font-weight: 600; }
+  .install .link { min-height: 0; font-size: var(--fs-foot); }
 
   .toast {
-    position: fixed;
-    left: 50%;
-    transform: translateX(-50%);
+    position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
     bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px);
-    z-index: 20;
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    padding: 10px 10px 10px 16px;
-    border-radius: 999px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: 15px;
+    display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 18px; border-radius: 999px;
+    background: color-mix(in srgb, var(--text) 88%, transparent); color: var(--bg);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    font-size: var(--fs-sub); white-space: nowrap; box-shadow: 0 8px 24px #0003;
+    animation: toast-in 0.35s cubic-bezier(0.32, 0.72, 0, 1);
   }
-  .toast button { border: 0; border-radius: 999px; padding: 6px 14px; background: var(--accent); color: #fff; font-weight: 600; }
+  .toast button { border: 0; border-radius: 999px; padding: 8px 14px; background: none; color: var(--accent); font-weight: 600; filter: brightness(1.15); }
+  @keyframes toast-in { from { transform: translate(-50%, 16px); opacity: 0; } }
 
-  /* Desktop: tab bar becomes a sidebar (ARCHITECTURE §3). */
+  /* Desktop: the tab bar becomes a sidebar; the phone-width column is centred in the remaining space. */
   @media (min-width: 900px) {
-    nav {
-      inset: 0 auto 0 0;
-      width: 200px;
-      height: auto;
-      flex-direction: column;
-      justify-content: flex-start;
-      align-items: stretch;
-      gap: 4px;
-      padding: 24px 12px;
-      border-top: 0;
-      border-right: 0.5px solid var(--separator);
+    .tabbar {
+      inset: 0 auto 0 0; width: 220px; height: auto;
+      display: flex; flex-direction: column; gap: 2px; padding: 20px 12px;
+      box-shadow: 0.5px 0 0 var(--separator);
     }
-    nav a { flex: none; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 0 12px; border-radius: 10px; font-size: 15px; }
-    nav a[aria-current='page'] { background: var(--surface); }
-    .icon { font-size: 18px; width: 22px; text-align: center; }
-    .add { order: -1; width: auto; height: 40px; border-radius: 10px; font-size: 22px; margin-bottom: 12px; }
-    /* centre the phone-width column in the space right of the sidebar */
-    main { margin-left: calc(200px + max(0px, (100vw - 880px) / 2)); padding-bottom: 24px; }
-    .toast { bottom: 24px; }
+    .tabbar a, .add { flex-direction: row; justify-content: flex-start; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 10px; font-size: var(--fs-sub); }
+    .tabbar a[aria-current='page'] { background: var(--fill); }
+    .add { order: -1; margin-bottom: 14px; color: var(--accent); font-weight: 600; }
+    main { margin-left: calc(220px + max(0px, (100vw - 900px) / 2)); padding-bottom: 32px; }
+    .toast { bottom: 24px; left: calc(50% + 110px); }
   }
 </style>

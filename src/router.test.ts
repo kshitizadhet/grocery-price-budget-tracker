@@ -1,9 +1,18 @@
 import { expect, test } from 'vitest';
-import { parse } from './router';
+import { parse, transition } from './router';
 
-test('parses tab and sub-path from hash, defaults to list', () => {
-  expect(parse('#/receipts')).toEqual({ tab: 'receipts', rest: [] });
+test('parses tab and sub-path from hash, defaults to receipts', () => {
   expect(parse('#/receipts/abc/edit')).toEqual({ tab: 'receipts', rest: ['abc', 'edit'] });
-  expect(parse('')).toEqual({ tab: 'list', rest: [] });
-  expect(parse('#/nope/x')).toEqual({ tab: 'list', rest: [] });
+  expect(parse('#/spending')).toEqual({ tab: 'spending', rest: [] });
+  expect(parse('')).toEqual({ tab: 'receipts', rest: [] });
+  expect(parse('#/list')).toEqual({ tab: 'receipts', rest: [] });
+});
+
+test('picks a spatial transition', () => {
+  const p = (h: string) => parse(h);
+  expect(transition(p('#/receipts'), p('#/receipts/a'))).toBe('push');
+  expect(transition(p('#/receipts/a'), p('#/receipts'))).toBe('pop');
+  expect(transition(p('#/receipts/a'), p('#/receipts/a/edit'))).toBe('modal-in');
+  expect(transition(p('#/receipts/new'), p('#/receipts/b'))).toBe('modal-out');
+  expect(transition(p('#/receipts'), p('#/spending'))).toBe('none');
 });

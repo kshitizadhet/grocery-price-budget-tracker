@@ -9,6 +9,7 @@
   import { go } from '../router';
   import LineRow from '../ui/LineRow.svelte';
   import MoneyInput from '../ui/MoneyInput.svelte';
+  import NavBar from '../ui/NavBar.svelte';
   import Sheet from '../ui/Sheet.svelte';
   import LineSheet from './LineSheet.svelte';
 
@@ -25,6 +26,7 @@
   let date = $state(today());
   let totalPaid = $state<number | null>(null);
   let receiptDiscount = $state<number | null>(null);
+  let showDiscount = $state(false);
   let adjustment = $state(0);
   let lines = $state<LineDraft[]>([]);
   // svelte-ignore state_referenced_locally
@@ -46,7 +48,7 @@
       const ls = await db.lineItems.where('receiptId').equals(id).sortBy('position');
       const { storeId: s, date: d, totalPaid: t, receiptDiscount: rd, adjustment: a, source, imageId, fileHash, extraction, duplicateAck, notes } = r;
       base = { source, imageId, fileHash, extraction, duplicateAck, notes };
-      storeId = s; date = d; totalPaid = t; receiptDiscount = rd || null; adjustment = a;
+      storeId = s; date = d; totalPaid = t; receiptDiscount = rd || null; showDiscount = rd > 0; adjustment = a;
       lines = ls.map(({ id, kind, rawText, productId, quantity, measure, receiptUnitPrice, originalAmount, lineDiscount, paid }) =>
         ({ id, kind, rawText, productId, quantity, measure, receiptUnitPrice, originalAmount, lineDiscount, paid }));
       loaded = true;
@@ -56,9 +58,10 @@
 
   const productById = $derived(new Map(($products ?? []).map((p) => [p.id, p])));
   const unmatched = $derived(lines.filter((l) => l.kind === 'product' && !l.productId).length);
+  const linesSum = $derived(lines.reduce((s, l) => s + l.paid, 0));
   const diff = $derived(totalPaid == null ? null : reconcileDiff({ date, totalPaid, receiptDiscount: receiptDiscount ?? 0, adjustment, lines }));
-  const problems = $derived(totalPaid == null ? [] : receiptProblems(current()).filter((p) => !p.startsWith("Lines don't add up")));
-  const canSave = $derived(!!storeId && totalPaid != null && diff === 0 && problems.length === 0);
+  const problems = $derived(totalPaid == null || !lines.length ? [] : receiptProblems(current()).filter((p) => !p.startsWith("Lines don't add up")));
+  const canSave = $derived(!!storeId && totalPaid != null && lines.length > 0 && diff === 0 && problems.length === 0);
 
   // Line editing
   let editing = $state<number | 'new' | null>(null);
@@ -74,31 +77,29 @@
   let prevStore = '';
   function pickStore(e: Event) {
     const select = e.target as HTMLSelectElement;
-    const v = select.value;
-    if (v === '__new') {
+    if (select.value === '__new') {
       select.value = storeId = prevStore; // the select isn't bound, so put the visible value back too
       newStoreName = '';
       storeSheet = true;
-    } else prevStore = storeId = v;
+    } else prevStore = storeId = select.value;
   }
   async function addStore() {
+    if (!newStoreName.trim()) return;
     const s = await createStore(newStoreName, newStoreGroup);
     prevStore = storeId = s.id;
     storeSheet = false;
   }
   const groups: [StoreGroup, string][] = [['supermarket', 'Supermarket'], ['asian', 'Asian'], ['other', 'Other']];
 
-  function recordAdjustment() {
-    if (diff == null || diff === 0) return;
-    if (confirm(`Record ${formatNOK(diff)} as an adjustment? It stays visible on the receipt. Your entered values are not changed.`))
-      adjustment += diff;
-  }
+  // Recording the difference is explicit and reversible (Remove), so it needs no confirmation.
+  const recordAdjustment = () => diff && (adjustment += diff);
 
   // Save with likely-duplicate check
   let duplicates = $state<Receipt[]>([]);
   let dupSheet = $state(false);
   let saveError = $state('');
   async function save(ackDuplicates = false) {
+    if (!canSave) return;
     saveError = '';
     const draft = current();
     if (ackDuplicates) {
@@ -114,79 +115,89 @@
       location.replace('#/receipts/' + savedId);
     } catch (e) {
       console.error(e);
-      saveError = e instanceof ReceiptInvalidError ? e.problems.join(' · ') : `Could not save (${e instanceof Error ? e.message : e}). Your entries are still here.`;
+      saveError = e instanceof ReceiptInvalidError ? e.problems.join(' · ') : `Couldn't save (${e instanceof Error ? e.message : e}). Your entries are still here.`;
     }
   }
 
+  let discardSheet = $state(false);
+  const leave = () => (history.length > 1 ? history.back() : go('receipts'));
   function cancel() {
-    if (JSON.stringify(current()) !== snapshot && !confirm('Discard your changes?')) return;
-    history.length > 1 ? history.back() : go('receipts');
+    if (JSON.stringify(current()) !== snapshot) discardSheet = true;
+    else leave();
   }
   const storeName = (sid: string) => $stores?.find((s) => s.id === sid)?.name ?? '';
 </script>
 
 <div class="editor">
-  <header>
-    <button class="btn plain" onclick={cancel}>Cancel</button>
-    <h1>{id ? 'Edit receipt' : 'New receipt'}</h1>
-    <span class="spacer"></span>
-  </header>
+  <NavBar title={id ? 'Edit Receipt' : 'New Receipt'} large={false}>
+    {#snippet left()}<button class="link" onclick={cancel}>Cancel</button>{/snippet}
+    {#snippet right()}<button class="link strong" disabled={!canSave} onclick={() => save()}>Save</button>{/snippet}
+  </NavBar>
 
   {#if loaded}
     <div class="scroll">
       <div class="group">
         <label class="field" for="store">
           <span>Store</span>
-          <select id="store" value={storeId} onchange={pickStore}>
-            <option value="" disabled>Choose…</option>
+          <select id="store" value={storeId} onchange={pickStore} class={[!storeId && 'placeholder']}>
+            <option value="" disabled>Choose</option>
             {#each $stores ?? [] as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
-            <option value="__new">＋ New store…</option>
+            <option value="__new">New store…</option>
           </select>
         </label>
         <label class="field" for="date">
           <span>Date</span>
           <input id="date" type="date" bind:value={date} max={today()} required />
         </label>
-        <MoneyInput id="total" label="Till total" bind:value={totalPaid} />
-        <MoneyInput id="rdiscount" label="Receipt discount" placeholder="none" bind:value={receiptDiscount} />
       </div>
-      <p class="hint">Receipt discount: bonus or a discount on the whole receipt, already included in the till total.</p>
 
       <p class="group-label">
-        Lines {#if unmatched}<span class="badge warn">{unmatched} unmatched</span>{/if}
+        <span>Lines</span>
+        {#if unmatched}<span class="badge warn">{unmatched} not matched</span>{/if}
       </p>
       <div class="group">
         {#each lines as line, i (line.id ?? i)}
           <LineRow {line} product={line.productId ? productById.get(line.productId) : undefined} onclick={() => (editing = i)} />
         {/each}
-        <button class="row add" onclick={() => (editing = 'new')}>＋ Add line</button>
+        <button class="row action" onclick={() => (editing = 'new')}>Add Line</button>
       </div>
-      {#if adjustment !== 0}
-        <div class="group">
-          <div class="row">
-            <div class="grow">Adjustment<div class="sub">Recorded difference, shown on the receipt</div></div>
-            <span class="end">{formatNOK(adjustment)}</span>
-            <button class="btn plain" onclick={() => (adjustment = 0)}>Remove</button>
-          </div>
-        </div>
-      {/if}
-    </div>
 
-    <footer>
-      {#if totalPaid == null}
-        <p class="status">Enter the till total from the receipt.</p>
-      {:else if diff === 0}
-        <p class="status ok">✓ Lines match the till total</p>
-      {:else if diff != null}
-        <div class="status off">
-          <span>Lines are <strong class="num">{formatNOK(diff)}</strong> {diff > 0 ? 'short of' : 'over'} the total</span>
-          <button class="btn plain" onclick={recordAdjustment}>Record as adjustment</button>
-        </div>
+      <div class="group">
+        {#if showDiscount}
+          <MoneyInput id="rdiscount" label="Receipt discount" placeholder="0,00" bind:value={receiptDiscount} />
+        {/if}
+        <MoneyInput id="total" label="Till total" bind:value={totalPaid} />
+        {#if adjustment !== 0}
+          <div class="row">
+            <span class="grow">Adjustment</span>
+            <span class="end">{formatNOK(adjustment)}</span>
+            <button class="link" onclick={() => (adjustment = 0)}>Remove</button>
+          </div>
+        {/if}
+      </div>
+      {#if !showDiscount}
+        <button class="link more" onclick={() => (showDiscount = true)}>Add receipt discount or bonus</button>
+      {:else}
+        <p class="group-note">A discount on the whole receipt, such as redeemed bonus. It's already included in the till total.</p>
       {/if}
       {#each problems as p}<p class="error">{p}</p>{/each}
-      {#if saveError}<p class="error" role="alert">{saveError}</p>{/if}
-      <button class="btn block" disabled={!canSave} onclick={() => save()}>Save receipt</button>
-      {#if !storeId}<p class="sub center">Choose a store to save.</p>{/if}
+    </div>
+
+    <footer aria-live="polite">
+      {#if saveError}
+        <p class="status off">{saveError}</p>
+      {:else if !lines.length}
+        <p class="status">Add the lines from your receipt.</p>
+      {:else if totalPaid == null}
+        <p class="status"><span>Lines add up to <strong class="num">{formatNOK(linesSum)}</strong></span><span>Enter the till total</span></p>
+      {:else if diff === 0}
+        <p class="status ok"><span>Matches the till total</span>{#if !storeId}<span class="hint">Choose a store to save</span>{/if}</p>
+      {:else if diff != null}
+        <p class="status off">
+          <span><strong class="num">{formatNOK(Math.abs(diff))}</strong> {diff > 0 ? 'missing from the lines' : 'more than the till total'}</span>
+          <button class="link" onclick={recordAdjustment}>Record as adjustment</button>
+        </p>
+      {/if}
     </footer>
   {/if}
 </div>
@@ -201,24 +212,24 @@
   />
 {/if}
 
-<Sheet bind:open={storeSheet} title="New store">
+<Sheet bind:open={storeSheet} title="New Store" action={{ label: 'Add', disabled: !newStoreName.trim(), run: addStore }}>
   <div class="group">
     <label class="field" for="store-name">
-      <span>Name</span>
-      <input id="store-name" placeholder="e.g. Rema 1000" bind:value={newStoreName} />
+      <span class="sr">Name</span>
+      <input id="store-name" class="left" placeholder="Store name, e.g. Rema 1000" bind:value={newStoreName} autocomplete="off" />
     </label>
   </div>
-  <p class="hint">One store per chain: “Rema 1000”, not the branch.</p>
-  <div class="segmented" role="group" aria-label="Store group">
+  <p class="group-note">Use the chain name, not the branch. Prices are compared per chain.</p>
+  <p class="group-label"><span>Kind of store</span></p>
+  <div class="segmented" role="group" aria-label="Kind of store">
     {#each groups as [value, label]}
       <button aria-pressed={newStoreGroup === value} onclick={() => (newStoreGroup = value)}>{label}</button>
     {/each}
   </div>
-  <button class="btn block create" disabled={!newStoreName.trim()} onclick={addStore}>Add store</button>
 </Sheet>
 
-<Sheet bind:open={dupSheet} title="Already saved?">
-  <p class="hint">A receipt with the same store, date and total is already saved:</p>
+<Sheet bind:open={dupSheet} title="Already Saved?">
+  <p class="group-note top">You already saved a receipt from this store, on this date, with this total.</p>
   <div class="group">
     {#each duplicates as d (d.id)}
       <a class="row chev" href="#/receipts/{d.id}">
@@ -227,25 +238,33 @@
       </a>
     {/each}
   </div>
-  <button class="btn block" onclick={() => { dupSheet = false; save(true); }}>It's a different receipt, save it</button>
+  <div class="group">
+    <button class="row action center" onclick={() => { dupSheet = false; save(true); }}>Save Anyway, It's a Different Receipt</button>
+  </div>
+</Sheet>
+
+<Sheet bind:open={discardSheet} title="Discard Changes?">
+  <p class="group-note top">What you entered on this receipt will be lost.</p>
+  <div class="group">
+    <button class="row destructive" onclick={() => { discardSheet = false; leave(); }}>Discard Changes</button>
+    <button class="row action center" onclick={() => (discardSheet = false)}>Keep Editing</button>
+  </div>
 </Sheet>
 
 <style>
   .editor { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; padding: calc(env(safe-area-inset-top) + 6px) 8px 6px; border-bottom: 0.5px solid var(--separator); background: var(--bar); }
-  header h1 { flex: 1; text-align: center; font-size: 17px; font-weight: 600; margin: 0; }
-  .spacer { width: 72px; }
-  .scroll { flex: 1; overflow-y: auto; padding: 20px 0; max-width: 680px; width: 100%; margin: 0 auto; }
-  .hint { margin: -14px 32px 20px; font-size: 13px; color: var(--text-2); }
-  .group-label .badge { margin-left: 6px; text-transform: none; letter-spacing: 0; }
-  .add { width: calc(100% - 16px); border: 0; background: none; font: inherit; color: var(--accent); text-align: left; }
-  footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); border-top: 0.5px solid var(--separator); background: var(--bar); max-width: 680px; width: 100%; margin: 0 auto; }
-  .status { margin: 0 0 8px; font-size: 15px; color: var(--text-2); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .scroll { flex: 1; overflow-y: auto; padding: 16px 0 8px; max-width: 680px; width: 100%; margin: 0 auto; }
+  select.placeholder { color: var(--text-3); }
+  #date { text-align: right; }
+  .left { text-align: left !important; }
+  .more { margin: -16px 20px 24px; font-size: var(--fs-sub); }
+  .center { justify-content: center; }
+  .top { margin-top: 0; }
+  footer { max-width: 680px; width: 100%; margin: 0 auto; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); box-shadow: 0 -0.5px 0 var(--separator); }
+  .status { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin: 0; font-size: var(--fs-sub); color: var(--text-2); }
   .status.ok { color: var(--ok); font-weight: 600; }
   .status.off { color: var(--over); }
-  footer .error { margin: 0 0 8px; }
-  .center { text-align: center; margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
-  .segmented { margin: 0 16px; }
-  .create { margin: 20px 16px 0; width: calc(100% - 32px); }
-  #date { text-align: right; }
+  .status .link { flex: none; padding-right: 0; }
+  .hint { color: var(--text-2); font-weight: 400; }
+  @media (min-width: 900px) { .editor { left: 220px; } }
 </style>

@@ -1,24 +1,32 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
-  import { db, type Receipt } from '../db/schema';
+  import type { Component } from 'svelte';
+  import { db } from '../db/schema';
   import { formatDay, formatMonth } from '../domain/dates';
   import { formatNOK } from '../domain/money';
-  import Empty from '../ui/Empty.svelte';
+  import { go } from '../router';
+  import NavBar from '../ui/NavBar.svelte';
   import ReceiptDetail from './ReceiptDetail.svelte';
+  import { loadEditor } from './lazy';
 
   let { rest }: { rest: string[] } = $props();
-  // The editor is the heaviest screen: load it on first use to keep the app shell small.
-  const editor = () => import('./ReceiptEditor.svelte');
 
   const receipts = liveQuery(() => db.receipts.orderBy('date').reverse().toArray());
   const stores = liveQuery(() => db.stores.toArray());
   const storeName = $derived(new Map(($stores ?? []).map((s) => [s.id, s.name])));
 
+  // Rendered synchronously once loaded, so the screen transition captures it.
+  let Editor = $state<Component<{ id?: string }>>();
+  $effect(() => {
+    loadEditor().then((m) => (Editor = m.default));
+  });
+  const editing = $derived(rest[0] === 'new' || rest[1] === 'edit');
+
   const months = $derived.by(() => {
-    const out = new Map<string, { receipts: Receipt[]; spend: number }>();
+    const out = new Map<string, { list: NonNullable<typeof $receipts>; spend: number }>();
     for (const r of $receipts ?? []) {
-      const m = out.get(r.date.slice(0, 7)) ?? { receipts: [], spend: 0 };
-      m.receipts.push(r);
+      const m = out.get(r.date.slice(0, 7)) ?? { list: [], spend: 0 };
+      m.list.push(r);
       m.spend += r.grocerySpend;
       out.set(r.date.slice(0, 7), m);
     }
@@ -26,32 +34,36 @@
   });
 </script>
 
-{#if rest[0] === 'new' || rest[1] === 'edit'}
-  {#await editor() then { default: ReceiptEditor }}
-    {#key rest[0]}<ReceiptEditor id={rest[1] === 'edit' ? rest[0] : undefined} />{/key}
-  {/await}
+{#if editing}
+  {#if Editor}{#key rest[0]}<Editor id={rest[1] === 'edit' ? rest[0] : undefined} />{/key}{/if}
 {:else if rest[0]}
   {#key rest[0]}<ReceiptDetail id={rest[0]} />{/key}
-{:else if $receipts?.length === 0}
-  <Empty title="Receipts" icon="🧾" text="No receipts yet. Tap + to add one." />
-{:else if $receipts}
-  <h1 class="title">Receipts</h1>
-  {#each months as [month, m] (month)}
-    <p class="group-label month"><span>{formatMonth(month)}</span><span class="num">{formatNOK(m.spend)}</span></p>
-    <div class="group">
-      {#each m.receipts as r (r.id)}
-        <a class="row chev" href="#/receipts/{r.id}">
-          <div class="grow">{storeName.get(r.storeId) ?? '…'}<div class="sub">{formatDay(r.date)}</div></div>
-          <div class="end">
-            {formatNOK(r.grocerySpend)}
-            {#if r.grocerySpend !== r.totalPaid}<div class="sub">till {formatNOK(r.totalPaid)}</div>{/if}
-          </div>
-        </a>
-      {/each}
+{:else}
+  <NavBar title="Receipts" />
+  {#if $receipts?.length === 0}
+    <div class="empty">
+      <p class="lead">No receipts yet</p>
+      <p>Each receipt you add builds your price history and counts toward this month's spending.</p>
+      <button class="btn" onclick={() => go('receipts/new')}>Add a receipt</button>
     </div>
-  {/each}
+  {:else if $receipts}
+    {#each months as [month, m] (month)}
+      <p class="group-label"><span>{formatMonth(month)}</span><span class="num">{formatNOK(m.spend)}</span></p>
+      <div class="group">
+        {#each m.list as r (r.id)}
+          <a class="row chev" href="#/receipts/{r.id}">
+            <div class="grow">{storeName.get(r.storeId) ?? '…'}<div class="sub">{formatDay(r.date)}</div></div>
+            <div class="end num">{formatNOK(r.grocerySpend)}</div>
+          </a>
+        {/each}
+      </div>
+    {/each}
+  {/if}
 {/if}
 
 <style>
-  .month { display: flex; justify-content: space-between; margin-top: 20px; }
+  .empty { padding: 18vh 40px 0; text-align: center; color: var(--text-2); font-size: var(--fs-sub); }
+  .empty p { margin: 0 auto 8px; max-width: 30ch; }
+  .lead { color: var(--text); font-size: var(--fs-title3); font-weight: 600; }
+  .empty .btn { margin-top: 20px; }
 </style>

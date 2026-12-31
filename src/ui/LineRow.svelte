@@ -49,8 +49,8 @@
 {/if}
 
 <style>
-  .line { width: calc(100% - 16px); border: 0; border-radius: 0; background: none; font: inherit; text-align: left; align-items: flex-start; }
-  .raw { font-size: 12px; color: var(--text-2); font-family: ui-monospace, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .line { align-items: flex-start; }
+  .raw { font-size: var(--fs-cap); color: var(--text-2); font-family: ui-monospace, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .name { overflow: hidden; text-overflow: ellipsis; }
   .end { flex: none; }
 </style>
