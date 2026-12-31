@@ -53,13 +53,12 @@ Index: `name`, `categoryId`.
 ### `aliases`
 | id | productId | text (normalised receipt text) | storeId \| null |
 
-Unique `[text+storeId]`. Created whenever the user confirms a mapping in review, and used for exact matching on the next upload.
+Unique per `text + storeId`, enforced in `saveReceipt` (IndexedDB can't index a null `storeId`). Created whenever the user confirms a mapping in review, and used for exact matching on the next upload.
 
 ### `receipts`
 | field | type | notes |
 |---|---|---|
 | id | string | |
-| status | `'draft' \| 'saved'` | Drafts (pending AI or unfinished review) are excluded from everything except the Receipts screen. |
 | storeId | string | |
 | date | string | YYYY-MM-DD |
 | totalPaid | øre | **Till total: the amount charged, as printed on the receipt.** Already reflects receipt-level discounts and redeemed bonus. Negative for a pure refund receipt. |
@@ -74,7 +73,7 @@ Unique `[text+storeId]`. Created whenever the user confirms a mapping in review,
 | duplicateAck | string[] | IDs of receipts the user confirmed this is *not* a duplicate of. |
 | notes | string | |
 
-Indexes: `date`, `[storeId+date]`, `fileHash`, `status`.
+Indexes: `date`, `[storeId+date]`, `fileHash`. Every stored receipt is saved; receipt drafts are a later feature (PRS §15.1) and would add a `status` field then.
 
 ### `lineItems`
 | field | type | notes |
