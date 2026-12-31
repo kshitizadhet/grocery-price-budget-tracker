@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { toMeasure, unitPrice } from './units';
+import { formatMeasure, formatUnitPrice, parseAmount, toMeasure, unitPrice } from './units';
 
 const weight = { compareBy: 'weight', packSize: null } as const;
 
@@ -36,4 +36,15 @@ test('never invents a unit price', () => {
   expect(unitPrice({ paid: 12900, quantity: null, measure: null }, weight)).toBeNull();
   expect(unitPrice({ paid: -12900, quantity: null, measure: toMeasure(2, 'kg') }, weight)).toBeNull();
   expect(unitPrice({ paid: 0, quantity: 1, measure: null }, { compareBy: 'item', packSize: null })).toBeNull();
+});
+
+test('parses and formats amounts', () => {
+  expect(parseAmount('0,512')).toBe(0.512);
+  expect(parseAmount('1.5')).toBe(1.5);
+  for (const s of ['', '0', '-1', 'abc', '1,2,3']) expect(parseAmount(s), s).toBeNull();
+  expect(toMeasure(0.29, 'kg')).toEqual({ amount: 290, unit: 'g' });
+  expect(formatMeasure({ amount: 512, unit: 'g' })).toBe('512 g');
+  expect(formatMeasure({ amount: 1500, unit: 'ml' })).toBe('1,5 l');
+  expect(formatMeasure({ amount: 6, unit: 'item' })).toBe('6 stk');
+  expect(formatUnitPrice(6450, 'weight').replace(/\s/g, ' ')).toBe('64,50 kr/kg');
 });

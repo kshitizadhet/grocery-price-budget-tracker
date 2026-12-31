@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, test } from 'vitest';
-import { deleteReceipt, ReceiptInvalidError, saveReceipt, type LineDraft, type ReceiptDraft } from './receipts';
+import { deleteReceipt, findLikelyDuplicates, ReceiptInvalidError, restoreReceipt, saveReceipt, type LineDraft, type ReceiptDraft } from './receipts';
 import { db, type Product } from './schema';
 
 const now = '2026-12-30T00:00:00.000Z';
@@ -84,12 +84,28 @@ test('mapping a line later adds a price observation but leaves the total alone',
   expect(await db.lineItems.where('[productId+date]').between(['rice', ''], ['rice', '\uffff']).count()).toBe(2);
 });
 
-test('delete removes receipt, lines and image, keeps aliases', async () => {
+test('delete removes receipt, lines and image, keeps aliases; undo restores them', async () => {
   await db.images.add({ id: 'img', blob: new Blob(['x']), mime: 'image/jpeg', bytes: 1 });
   const id = await saveReceipt(draft({ imageId: 'img' }));
-  await deleteReceipt(id);
+  const before = { r: await db.receipts.get(id), lines: await db.lineItems.toArray() };
+  const deleted = await deleteReceipt(id);
   expect(await db.receipts.count()).toBe(0);
   expect(await db.lineItems.count()).toBe(0);
   expect(await db.images.count()).toBe(0);
   expect(await db.aliases.count()).toBe(1);
+
+  await restoreReceipt(deleted!);
+  expect(await db.receipts.get(id)).toEqual(before.r);
+  expect(await db.lineItems.toArray()).toEqual(before.lines);
+  expect(await db.images.count()).toBe(1);
+});
+
+test('likely duplicate: same store, date and total, unless acknowledged', async () => {
+  const id = await saveReceipt(draft());
+  const again = draft();
+  expect((await findLikelyDuplicates(again)).map((r) => r.id)).toEqual([id]);
+  expect(await findLikelyDuplicates({ ...again, totalPaid: again.totalPaid + 1 })).toEqual([]);
+  expect(await findLikelyDuplicates({ ...again, date: '2026-12-29' })).toEqual([]);
+  expect(await findLikelyDuplicates({ ...again, duplicateAck: [id] })).toEqual([]);
+  expect(await findLikelyDuplicates({ ...again, id })).toEqual([]); // editing itself
 });

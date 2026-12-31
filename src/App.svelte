@@ -1,12 +1,16 @@
 <script lang="ts">
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
-  import { parse, type Tab } from './router';
+  import { go, parse, type Tab } from './router';
+  import { toast } from './ui/toast.svelte';
   import ShoppingList from './screens/ShoppingList.svelte';
   import Receipts from './screens/Receipts.svelte';
   import Spending from './screens/Spending.svelte';
   import More from './screens/More.svelte';
 
-  let tab = $state<Tab>(parse(location.hash));
+  let route = $state(parse(location.hash));
+  const tab = $derived(route.tab);
+  // The receipt editor covers the screen: keep VoiceOver and keyboard out of what's behind it.
+  const editing = $derived(tab === 'receipts' && (route.rest[0] === 'new' || route.rest[1] === 'edit'));
 
   const screens = { list: ShoppingList, receipts: Receipts, spending: Spending, more: More };
   const Screen = $derived(screens[tab]);
@@ -31,17 +35,17 @@
   const { needRefresh, updateServiceWorker } = useRegisterSW();
 </script>
 
-<svelte:window onhashchange={() => (tab = parse(location.hash))} />
+<svelte:window onhashchange={() => (route = parse(location.hash))} />
 
 <div class="shell">
-  <nav aria-label="Main">
+  <nav aria-label="Main" inert={editing}>
     {#each items.slice(0, 2) as item}
       <a href="#/{item.tab}" aria-current={tab === item.tab ? 'page' : undefined}>
         <span class="icon" aria-hidden="true">{item.icon}</span>{item.label}
       </a>
     {/each}
-    <!-- Manual receipt entry arrives in Phase 2; AI capture later. -->
-    <button class="add" disabled aria-label="Add receipt (coming soon)">+</button>
+    <!-- Manual entry only for now; photo capture arrives with AI extraction. -->
+    <button class="add" onclick={() => go('receipts/new')} aria-label="Add receipt">+</button>
     {#each items.slice(2) as item}
       <a href="#/{item.tab}" aria-current={tab === item.tab ? 'page' : undefined}>
         <span class="icon" aria-hidden="true">{item.icon}</span>{item.label}
@@ -51,7 +55,7 @@
 
   <main>
     {#if showInstall}
-      <div class="banner" role="note">
+      <div class="banner" role="note" inert={editing}>
         <div>
           <strong>Add to Home Screen</strong>
           <p>Tap Share, then “Add to Home Screen”. Data entered in this browser tab is kept separately from the installed app.</p>
@@ -59,10 +63,17 @@
         <button onclick={dismissInstall} aria-label="Dismiss">✕</button>
       </div>
     {/if}
-    <Screen />
+    <Screen rest={route.rest} />
   </main>
 
-  {#if $needRefresh}
+  {#if toast.current}
+    <div class="toast" role="status">
+      {toast.current.text}
+      {#if toast.current.action}
+        <button onclick={() => { toast.current?.action?.run(); toast.current = null; }}>{toast.current.action.label}</button>
+      {/if}
+    </div>
+  {:else if $needRefresh}
     <div class="toast" role="status">
       New version available
       <button onclick={() => updateServiceWorker(true)}>Reload</button>
@@ -118,7 +129,6 @@
     box-shadow: 0 2px 8px #0003;
     flex: none;
   }
-  .add:disabled { opacity: 0.45; }
 
   .banner {
     display: flex;
@@ -168,8 +178,8 @@
     nav a[aria-current='page'] { background: var(--surface); }
     .icon { font-size: 18px; width: 22px; text-align: center; }
     .add { order: -1; width: auto; height: 40px; border-radius: 10px; font-size: 22px; margin-bottom: 12px; }
-    main { padding-left: 200px; padding-bottom: 24px; max-width: none; }
-    main > :global(*) { max-width: 680px; margin-left: auto; margin-right: auto; }
+    /* centre the phone-width column in the space right of the sidebar */
+    main { margin-left: calc(200px + max(0px, (100vw - 880px) / 2)); padding-bottom: 24px; }
     .toast { bottom: 24px; }
   }
 </style>

@@ -1,0 +1,210 @@
+<script lang="ts">
+  import { liveQuery } from 'dexie';
+  import { createProduct } from '../db/catalog';
+  import type { LineDraft } from '../db/receipts';
+  import { db, type Product } from '../db/schema';
+  import { formatNOK } from '../domain/money';
+  import { LINE_KINDS, type LineKind } from '../domain/receipt';
+  import { formatUnitPrice, parseAmount, toMeasure, unitPrice, type CompareBy, type InputUnit, type Measure } from '../domain/units';
+  import { KIND_LABEL } from '../ui/LineRow.svelte';
+  import MoneyInput from '../ui/MoneyInput.svelte';
+  import Sheet from '../ui/Sheet.svelte';
+
+  let { line, products, onsave, ondelete, onclose }: {
+    line: LineDraft | null;
+    products: Product[];
+    onsave: (l: LineDraft) => void;
+    ondelete?: () => void;
+    onclose: () => void;
+  } = $props();
+
+  let open = $state(true);
+  $effect(() => {
+    if (!open) onclose();
+  });
+
+  const num = new Intl.NumberFormat('nb-NO', { maximumFractionDigits: 3, useGrouping: false });
+  const UNITS: InputUnit[] = ['kg', 'g', 'l', 'dl', 'ml', 'stk'];
+
+  // Show a stored total measure as "quantity × size" again.
+  function splitMeasure(m: Measure | null, q: number | null): { text: string; unit: InputUnit } {
+    if (!m) return { text: '', unit: 'kg' };
+    const per = m.amount / (q ?? 1);
+    if (m.unit === 'item') return { text: num.format(per), unit: 'stk' };
+    const big = per >= 1000;
+    return { text: num.format(big ? per / 1000 : per), unit: m.unit === 'g' ? (big ? 'kg' : 'g') : big ? 'l' : 'ml' };
+  }
+
+  // svelte-ignore state_referenced_locally
+  const init = line;
+  const initSize = splitMeasure(init?.measure ?? null, init?.quantity ?? null);
+  let kind = $state<LineKind>(init?.kind ?? 'product');
+  let productId = $state<string | null>(init?.productId ?? null);
+  let price = $state<number | null>(init ? (init.kind === 'pant_return' ? -init.originalAmount : init.originalAmount) : null);
+  let discount = $state<number | null>(init?.lineDiscount || null);
+  let qtyText = $state(init?.quantity != null ? num.format(init.quantity) : '');
+  let sizeText = $state(initSize.text);
+  let unit = $state<InputUnit>(initSize.unit);
+
+  const qty = $derived(qtyText.trim() ? parseAmount(qtyText) : null);
+  const size = $derived(sizeText.trim() ? parseAmount(sizeText) : null);
+  const qtyBad = $derived(qtyText.trim() !== '' && qty == null);
+  const sizeBad = $derived(sizeText.trim() !== '' && size == null);
+  const discountBad = $derived(discount != null && (discount < 0 || (price != null && price >= 0 && discount > price)));
+
+  const built = $derived.by((): LineDraft | null => {
+    if (price == null || qtyBad || sizeBad || discountBad) return null;
+    const originalAmount = kind === 'pant_return' ? -Math.abs(price) : price;
+    const lineDiscount = kind === 'pant_return' ? 0 : (discount ?? 0);
+    return {
+      id: init?.id,
+      kind,
+      rawText: init?.rawText ?? '',
+      productId: kind === 'product' ? productId : null,
+      quantity: qty,
+      measure: size != null ? toMeasure(size * (qty ?? 1), unit) : null,
+      receiptUnitPrice: init?.receiptUnitPrice ?? null,
+      originalAmount,
+      lineDiscount,
+      paid: originalAmount - lineDiscount,
+    };
+  });
+
+  const product = $derived(products.find((p) => p.id === productId));
+  const preview = $derived.by(() => {
+    if (!built || !product || kind !== 'product') return '';
+    const p = unitPrice(built, product);
+    if (p != null) return `= ${formatUnitPrice(p, product.compareBy)}`;
+    return product.compareBy === 'item' ? 'Add a quantity to see the price per item' : 'Add the size or weight to see a unit price';
+  });
+
+  // Product search / create
+  let query = $state('');
+  let creating = $state(false);
+  let newCategory = $state('other');
+  let newCompare = $state<CompareBy>('item');
+  const categories = liveQuery(() => db.categories.orderBy('sortOrder').toArray());
+  const q = $derived(query.trim().toLocaleLowerCase('nb'));
+  const matches = $derived(q ? products.filter((p) => !p.archived && p.name.toLocaleLowerCase('nb').includes(q)).slice(0, 6) : []);
+  const exactMatch = $derived(matches.some((p) => p.name.toLocaleLowerCase('nb') === q));
+
+  function startCreate() {
+    creating = true;
+    newCompare = ['kg', 'g'].includes(unit) && size ? 'weight' : ['l', 'dl', 'ml'].includes(unit) && size ? 'volume' : 'item';
+  }
+  async function create() {
+    const p = await createProduct(query, newCategory, newCompare);
+    productId = p.id;
+    creating = false;
+    query = '';
+  }
+  function done() {
+    if (!built) return;
+    onsave(built);
+    open = false;
+  }
+  const compareLabels: [CompareBy, string][] = [['weight', 'Per kg'], ['volume', 'Per litre'], ['item', 'Per item']];
+</script>
+
+<Sheet bind:open title={init ? 'Edit line' : 'Add line'}>
+  {#if init?.rawText}
+    <p class="raw">On receipt: <code>{init.rawText}</code></p>
+  {/if}
+
+  <div class="group">
+    <label class="field" for="kind">
+      <span>Type</span>
+      <select id="kind" bind:value={kind}>
+        {#each LINE_KINDS as k}<option value={k}>{KIND_LABEL[k]}</option>{/each}
+      </select>
+    </label>
+  </div>
+
+  {#if kind === 'product'}
+    <p class="group-label">Product</p>
+    <div class="group">
+      {#if product}
+        <div class="row">
+          <div class="grow">{product.name}</div>
+          <button class="btn plain" onclick={() => (productId = null)}>Change</button>
+        </div>
+      {:else}
+        <label class="field search" for="product-search">
+          <span class="sr">Search products</span>
+          <input id="product-search" placeholder="Search or create a product" bind:value={query} autocomplete="off" oninput={() => (creating = false)} />
+        </label>
+        {#each matches as p (p.id)}
+          <button class="row pick" onclick={() => { productId = p.id; query = ''; }}>{p.name}</button>
+        {/each}
+        {#if q && !exactMatch && !creating}
+          <button class="row pick create" onclick={startCreate}>＋ Create “{query.trim()}”</button>
+        {/if}
+        {#if creating}
+          <label class="field" for="new-cat">
+            <span>Category</span>
+            <select id="new-cat" bind:value={newCategory}>
+              {#each $categories ?? [] as c (c.id)}<option value={c.id}>{c.icon} {c.name}</option>{/each}
+            </select>
+          </label>
+          <div class="row">
+            <div class="segmented grow" role="group" aria-label="Compare price">
+              {#each compareLabels as [value, label]}
+                <button aria-pressed={newCompare === value} onclick={() => (newCompare = value)}>{label}</button>
+              {/each}
+            </div>
+          </div>
+          <div class="row"><button class="btn block" onclick={create}>Create product</button></div>
+        {/if}
+        {#if !q}<div class="row sub">Optional: leave it unmatched and map it later.</div>{/if}
+      {/if}
+    </div>
+  {/if}
+
+  {#if kind === 'product' || kind === 'other'}
+    <p class="group-label">Amount</p>
+    <div class="group">
+      <label class="field" for="qty">
+        <span>Quantity</span>
+        <input id="qty" inputmode="decimal" placeholder="e.g. 2" bind:value={qtyText} aria-invalid={qtyBad} class="num" />
+      </label>
+      <div class="field">
+        <label for="size">{qtyText.trim() ? 'Size each' : 'Size / weight'}</label>
+        <input id="size" inputmode="decimal" placeholder="e.g. 0,512" bind:value={sizeText} aria-invalid={sizeBad} class="num" />
+        <select bind:value={unit} aria-label="Unit" class="unit">
+          {#each UNITS as u}<option value={u}>{u}</option>{/each}
+        </select>
+      </div>
+    </div>
+    {#if qtyBad || sizeBad}<p class="error" role="alert">Use a number above 0, e.g. 2 or 0,512</p>{/if}
+  {/if}
+
+  <p class="group-label">Price</p>
+  <div class="group">
+    <MoneyInput id="price" label={kind === 'pant_return' ? 'Returned' : 'Price'} bind:value={price} />
+    {#if kind !== 'pant_return'}
+      <MoneyInput id="discount" label="Discount" placeholder="none" bind:value={discount} />
+      <div class="field paid"><span>Paid</span><output class="num">{built ? formatNOK(built.paid) : '–'}</output></div>
+    {/if}
+  </div>
+  {#if discountBad}<p class="error" role="alert">The discount is larger than the price.</p>{/if}
+  {#if preview}<p class="preview num">{preview}</p>{/if}
+
+  <div class="actions">
+    {#if ondelete}<button class="btn danger" onclick={() => { ondelete?.(); open = false; }}>Delete line</button>{/if}
+    <button class="btn grow" disabled={!built} onclick={done}>Done</button>
+  </div>
+</Sheet>
+
+<style>
+  .raw { margin: 0 16px 12px; font-size: 13px; color: var(--text-2); }
+  code { font-family: ui-monospace, Menlo, monospace; color: var(--text); }
+  .search > input { text-align: left; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pick { width: calc(100% - 16px); border: 0; background: none; font: inherit; text-align: left; }
+  .create { color: var(--accent); }
+  .field .unit { flex: none; width: auto; direction: ltr; padding-left: 4px; }
+  .paid output { flex: 1; text-align: right; font-weight: 600; }
+  .preview { margin: -12px 32px 16px; color: var(--accent); font-size: 15px; font-weight: 500; }
+  .actions { display: flex; gap: 10px; margin: 8px 16px 0; }
+  .grow { flex: 1; }
+</style>

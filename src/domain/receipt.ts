@@ -70,6 +70,7 @@ export function receiptProblems(r: ReceiptMoney): string[] {
   if (!int(r.totalPaid)) out.push('Total must be a whole number of øre');
   if (!int(r.receiptDiscount) || r.receiptDiscount < 0) out.push('Receipt discount must be ≥ 0');
   if (!int(r.adjustment)) out.push('Adjustment must be a whole number of øre');
+  if (!r.lines.length) out.push('Add at least one line');
   r.lines.forEach((l, i) => {
     const n = `Line ${i + 1}`;
     if (!LINE_KINDS.includes(l.kind)) out.push(`${n}: unknown kind "${l.kind}"`);

@@ -1,6 +1,6 @@
 import { receiptDiscountShares, receiptProblems, spendSplit } from '../domain/receipt';
 import { unitPrice } from '../domain/units';
-import { db, type LineItem, type Product, type Receipt } from './schema';
+import { db, type Image, type LineItem, type Product, type Receipt } from './schema';
 
 type Derived = 'pantPaid' | 'pantReturned' | 'nonGrocery' | 'grocerySpend' | 'createdAt' | 'updatedAt';
 export type LineDraft = Omit<LineItem, 'id' | 'receiptId' | 'position' | 'allocatedDiscount' | 'unitPrice' | 'storeId' | 'date' | 'createdAt' | 'updatedAt'> & { id?: string };
@@ -73,13 +73,36 @@ export async function saveReceipt(draft: ReceiptDraft): Promise<string> {
   });
 }
 
-/** Deletes a receipt, its lines (and with them its price observations) and its image. Aliases are kept. */
-export async function deleteReceipt(id: string): Promise<void> {
-  await db.transaction('rw', [db.receipts, db.lineItems, db.images], async () => {
-    const r = await db.receipts.get(id);
-    if (!r) return;
+/** Same store + same date + same till total, excluding receipts already confirmed as different (DATA_MODEL §6). */
+export function findLikelyDuplicates(d: Pick<ReceiptDraft, 'id' | 'storeId' | 'date' | 'totalPaid' | 'duplicateAck'>): Promise<Receipt[]> {
+  return db.receipts
+    .where('[storeId+date]')
+    .equals([d.storeId, d.date])
+    .filter((r) => r.id !== d.id && r.totalPaid === d.totalPaid && !d.duplicateAck.includes(r.id))
+    .toArray();
+}
+
+export type DeletedReceipt = { receipt: Receipt; lines: LineItem[]; image: Image | undefined };
+
+/** Deletes a receipt, its lines (and with them its price observations) and its image. Aliases are kept. Returns what was deleted, for undo. */
+export async function deleteReceipt(id: string): Promise<DeletedReceipt | null> {
+  return db.transaction('rw', [db.receipts, db.lineItems, db.images], async () => {
+    const receipt = await db.receipts.get(id);
+    if (!receipt) return null;
+    const lines = await db.lineItems.where('receiptId').equals(id).toArray();
+    const image = receipt.imageId ? await db.images.get(receipt.imageId) : undefined;
     await db.lineItems.where('receiptId').equals(id).delete();
-    if (r.imageId) await db.images.delete(r.imageId);
+    if (receipt.imageId) await db.images.delete(receipt.imageId);
     await db.receipts.delete(id);
+    return { receipt, lines, image };
+  });
+}
+
+/** Undo for deleteReceipt: puts the exact records back. */
+export async function restoreReceipt({ receipt, lines, image }: DeletedReceipt): Promise<void> {
+  await db.transaction('rw', [db.receipts, db.lineItems, db.images], async () => {
+    await db.receipts.put(receipt);
+    await db.lineItems.bulkPut(lines);
+    if (image) await db.images.put(image);
   });
 }

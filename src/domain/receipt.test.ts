@@ -70,6 +70,10 @@ test('reports invalid lines', () => {
   ]);
 });
 
+test('needs at least one line', () => {
+  expect(receiptProblems({ ...mixed, totalPaid: 0, receiptDiscount: 0, lines: [] })).toEqual(['Add at least one line']);
+});
+
 test('iso dates', () => {
   expect(isIsoDate('2026-12-31')).toBe(true);
   expect(isIsoDate('2026-13-01')).toBe(false);

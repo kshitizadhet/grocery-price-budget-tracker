@@ -1,4 +1,4 @@
-import type { Ore } from './money';
+import { formatNOK, type Ore } from './money';
 
 // Quantities are stored in base units (DATA_MODEL §0).
 export type BaseUnit = 'g' | 'ml' | 'item';
@@ -16,7 +16,7 @@ const BASE_FOR: Record<CompareBy, BaseUnit> = { weight: 'g', volume: 'ml', item:
 export function toMeasure(amount: number, unit: InputUnit): Measure | null {
   if (!Number.isFinite(amount) || amount <= 0 || !(unit in TO_BASE)) return null;
   const [factor, base] = TO_BASE[unit];
-  return { amount: amount * factor, unit: base };
+  return { amount: Math.round(amount * factor * 1000) / 1000, unit: base }; // drop float noise (0.29 kg)
 }
 
 export function isMeasure(m: unknown): m is Measure {
@@ -42,3 +42,21 @@ export function unitPrice(line: PricedLine, product: ProductUnits): Ore | null {
   if (!m || m.amount <= 0 || m.unit !== BASE_FOR[product.compareBy]) return null;
   return Math.round(m.unit === 'item' ? line.paid / m.amount : (line.paid * 1000) / m.amount);
 }
+
+/** "0,512" or "1.5" → number > 0, else null. */
+export function parseAmount(s: string): number | null {
+  const t = s.trim().replace(',', '.');
+  const n = /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+  return n > 0 && Number.isFinite(n) ? n : null;
+}
+
+const num = new Intl.NumberFormat('nb-NO', { maximumFractionDigits: 3 });
+export function formatMeasure(m: Measure): string {
+  if (m.unit === 'item') return `${num.format(m.amount)} stk`;
+  const big = m.amount >= 1000;
+  const unit = m.unit === 'g' ? (big ? 'kg' : 'g') : big ? 'l' : 'ml';
+  return `${num.format(big ? m.amount / 1000 : m.amount)} ${unit}`;
+}
+
+export const PER: Record<CompareBy, string> = { weight: 'kg', volume: 'l', item: 'stk' };
+export const formatUnitPrice = (ore: Ore, by: CompareBy) => `${formatNOK(ore)}/${PER[by]}`;
