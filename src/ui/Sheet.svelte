@@ -41,6 +41,7 @@
     if (open && !dialog.open) {
       closing = false;
       dialog.showModal();
+      dialog.focus(); // not the Cancel button: no focus ring, no keyboard pop
       height = dialog.offsetHeight;
       set(height);
       animateTo(0);
@@ -76,10 +77,8 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_autofocus (focus the sheet itself on open, not its first button) -->
 <dialog
   bind:this={dialog}
-  autofocus
   tabindex="-1"
   aria-label={title}
   onclose={() => { closing = false; open = false; onclosed?.(); }}
@@ -105,8 +104,9 @@
 
 <style>
   dialog {
-    position: fixed; inset: auto 0 0 0; margin: 0 auto;
-    width: 100%; max-width: 680px; max-height: calc(100dvh - env(safe-area-inset-top) - 12px);
+    /* top-anchored, full height (iOS large detent): the on-screen keyboard covers the bottom, never the fields */
+    position: fixed; inset: calc(env(safe-area-inset-top) + 12px) 0 0 0; margin: 0 auto;
+    width: 100%; max-width: 680px; height: auto; max-height: none;
     padding: 0; border: 0; border-radius: 14px 14px 0 0;
     background: var(--bg); color: var(--text);
     flex-direction: column; will-change: transform;

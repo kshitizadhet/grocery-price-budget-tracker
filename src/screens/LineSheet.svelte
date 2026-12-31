@@ -161,17 +161,18 @@
   {#if kind === 'product' || kind === 'other'}
     <p class="group-label">Amount</p>
     <div class="group">
-      <label class="field" for="qty">
-        <span>Quantity</span>
-        <input id="qty" inputmode="decimal" placeholder="e.g. 2" bind:value={qtyText} aria-invalid={qtyBad} class="num" />
-      </label>
+      <!-- size first: the unit picker belongs to it, so "300 g" isn't typed into the count by mistake -->
       <div class="field">
-        <label for="size">{qtyText.trim() ? 'Size each' : 'Size / weight'}</label>
+        <label for="size">{qty != null && qty > 1 ? 'Size each' : 'Size / weight'}</label>
         <input id="size" inputmode="decimal" placeholder="e.g. 0,512" bind:value={sizeText} aria-invalid={sizeBad} class="num" />
         <select bind:value={unit} aria-label="Unit" class="unit">
           {#each UNITS as u}<option value={u}>{u}</option>{/each}
         </select>
       </div>
+      <label class="field" for="qty">
+        <span>Number of packs</span>
+        <input id="qty" inputmode="decimal" placeholder="1" bind:value={qtyText} aria-invalid={qtyBad} class="num" />
+      </label>
     </div>
     {#if qtyBad || sizeBad}<p class="error" role="alert">Use a number above 0, e.g. 2 or 0,512</p>{/if}
   {/if}
