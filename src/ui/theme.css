@@ -8,6 +8,7 @@
   --text-3: #3c3c434d;
   --separator: #3c3c434a;
   --fill: #7878801f;
+  --seg-on: #ffffff; /* selected segment: must stand out from --fill in both themes */
   --press: #7878802e;
   --accent: #1f9d55;
   --ok: #248a3d;
@@ -43,6 +44,7 @@
     --text-3: #ebebf54d;
     --separator: #54545899;
     --fill: #7878803d;
+    --seg-on: #636366; /* iOS dark segmented control */
     --press: #78788052;
     --accent: #30d158;
     --ok: #30d158;
@@ -130,7 +132,7 @@ a.row:active, button.row:active { background-color: var(--press); transition: no
 
 .segmented { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; margin: 0 16px 24px; }
 .segmented button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 6px 4px; font-size: var(--fs-foot); font-weight: 500; min-height: 32px; }
-.segmented button[aria-pressed='true'] { background: var(--surface); box-shadow: 0 1px 3px #0000001f, 0 0 0 0.5px #0000000a; }
+.segmented button[aria-pressed='true'] { background: var(--seg-on); font-weight: 600; box-shadow: 0 1px 3px #0000001f, 0 0 0 0.5px #0000000a; }
 
 /* Screen transitions (View Transitions API; skipped where unsupported or with reduced motion). */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.38s; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
