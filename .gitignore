@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dev-dist/
+.DS_Store
+.env*
+*.local
+# private user data: never commit (PRS §15.6)
+private-fixtures/
+grocery-backup-*.json
+*.heic
+*.HEIC
+*.pdf
+*.sqlite
+*.db
