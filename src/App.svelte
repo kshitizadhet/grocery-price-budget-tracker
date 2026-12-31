@@ -1,18 +1,20 @@
 <script lang="ts">
-  import { flushSync } from 'svelte';
+  import { flushSync, type Component } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
   import { go, isEditor, parse, transition, type Tab } from './router';
   import Receipts from './screens/Receipts.svelte';
   import Spending from './screens/Spending.svelte';
-  import { loadEditor } from './screens/lazy';
+  import { loadBackup, loadEditor } from './screens/lazy';
   import Icon, { type IconName } from './ui/Icon.svelte';
   import { reducedMotion } from './ui/spring';
   import { toast } from './ui/toast.svelte';
 
   let route = $state(parse(location.hash));
   const editing = $derived(isEditor(route));
+  // Backup is a lazy chunk, loaded on idle so it's ready before it's opened.
+  let Backup = $state<Component<{ rest: string[] }>>();
   const screens = { receipts: Receipts, spending: Spending };
-  const Screen = $derived(screens[route.tab]);
+  const Screen = $derived(route.tab === 'backup' ? Backup : screens[route.tab]);
   const items: { tab: Tab; label: string; icon: IconName }[] = [
     { tab: 'receipts', label: 'Receipts', icon: 'receipt' },
     { tab: 'spending', label: 'Spending', icon: 'chart' },
@@ -33,9 +35,16 @@
     }).finished.finally(() => delete document.documentElement.dataset.nav);
   }
 
+  const preload = () => {
+    loadEditor();
+    loadBackup().then((m) => (Backup = m.default));
+  };
   $effect(() => {
-    const t = setTimeout(loadEditor, 800);
+    const t = setTimeout(preload, 800);
     return () => clearTimeout(t);
+  });
+  $effect(() => {
+    if (route.tab === 'backup') preload();
   });
 
   // On iOS the installed app and a Safari tab have separate storage (ARCHITECTURE §5).
@@ -54,7 +63,7 @@
 <svelte:window onhashchange={navigate} />
 
 <nav class="tabbar" aria-label="Main" inert={editing}>
-  <a href="#/receipts" aria-current={route.tab === 'receipts' ? 'page' : undefined}><Icon name={items[0].icon} />{items[0].label}</a>
+  <a href="#/receipts" aria-current={route.tab === 'receipts' || route.tab === 'backup' ? 'page' : undefined}><Icon name={items[0].icon} />{items[0].label}</a>
   <!-- Manual entry for now; photo capture arrives with AI extraction. -->
   <button class="add" onclick={() => go('receipts/new')}>
     <span class="disc"><Icon name="plus" size={20} stroke={2.4} /></span>Add
@@ -63,7 +72,7 @@
 </nav>
 
 <main>
-  <Screen rest={route.rest} />
+  {#if Screen}<Screen rest={route.rest} />{/if}
   {#if showInstall}
     <aside class="install" inert={editing}>
       <p><strong>Install this app</strong> from Safari: Share, then Add to Home Screen. Data in this tab stays separate from the installed app.</p>

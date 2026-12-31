@@ -1,6 +1,7 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
   import type { Component } from 'svelte';
+  import { backupDue } from '../backup/backup';
   import { db } from '../db/schema';
   import { formatDay, formatMonth } from '../domain/dates';
   import { formatNOK } from '../domain/money';
@@ -13,6 +14,9 @@
 
   const receipts = liveQuery(() => db.receipts.orderBy('date').reverse().toArray());
   const stores = liveQuery(() => db.stores.toArray());
+  const lastBackupAt = liveQuery(() => db.settings.get('lastBackupAt').then((s) => (s?.value as string | undefined) ?? null));
+  const newSinceBackup = $derived(($receipts ?? []).filter((r) => !$lastBackupAt || r.createdAt > $lastBackupAt).length);
+  const remind = $derived($receipts !== undefined && $lastBackupAt !== undefined && backupDue($lastBackupAt, $receipts.map((r) => r.createdAt), new Date()));
   const storeName = $derived(new Map(($stores ?? []).map((s) => [s.id, s.name])));
 
   // Rendered synchronously once loaded, so the screen transition captures it.
@@ -39,7 +43,21 @@
 {:else if rest[0]}
   {#key rest[0]}<ReceiptDetail id={rest[0]} />{/key}
 {:else}
-  <NavBar title="Receipts" />
+  <NavBar title="Receipts">
+    {#snippet right()}<a class="link nav" href="#/backup">Backup</a>{/snippet}
+  </NavBar>
+  {#if remind}
+    <div class="group">
+      <a class="row chev" href="#/backup">
+        <div class="grow">
+          Back up your receipts
+          <div class="sub">
+            {#if $lastBackupAt}{newSinceBackup} new {newSinceBackup === 1 ? 'receipt' : 'receipts'} since your last backup{:else}They're only stored on this phone{/if}
+          </div>
+        </div>
+      </a>
+    </div>
+  {/if}
   {#if $receipts?.length === 0}
     <div class="empty">
       <p class="lead">No receipts yet</p>
@@ -66,4 +84,5 @@
   .empty p { margin: 0 auto 8px; max-width: 30ch; }
   .lead { color: var(--text); font-size: var(--fs-title3); font-weight: 600; }
   .empty .btn { margin-top: 20px; }
+  .nav { display: inline-flex; align-items: center; text-decoration: none; }
 </style>

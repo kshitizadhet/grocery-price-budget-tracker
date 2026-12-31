@@ -114,7 +114,7 @@ A single list, with a free-text note per item and no estimated total.
 ### `settings` (key/value)
 - `budgets`: `[{ fromMonth: 'YYYY-MM', amount: øre }]`. Editing the budget applies from the current month on, so past months keep the budget they had.
 - `ai`: `{ provider, model, apiKey }`. `apiKey` is **never** exported.
-- `lastBackupAt`, `receiptsSinceBackup`, `staleDays` (default 60), `schemaVersion`.
+- `lastBackupAt`, `staleDays` (default 60), `schemaVersion`. Receipts since the last backup are counted from `receipts.createdAt`, not stored.
 
 ## 3. Receipt rules
 
