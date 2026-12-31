@@ -4,20 +4,21 @@
   import { go, isEditor, parse, transition, type Tab } from './router';
   import Receipts from './screens/Receipts.svelte';
   import Spending from './screens/Spending.svelte';
-  import { loadBackup, loadEditor } from './screens/lazy';
+  import { loadEditor, loadMore } from './screens/lazy';
   import Icon, { type IconName } from './ui/Icon.svelte';
   import { reducedMotion } from './ui/spring';
   import { toast } from './ui/toast.svelte';
 
   let route = $state(parse(location.hash));
   const editing = $derived(isEditor(route));
-  // Backup is a lazy chunk, loaded on idle so it's ready before it's opened.
-  let Backup = $state<Component<{ rest: string[] }>>();
+  // More is a lazy chunk, loaded on idle so it's ready before it's opened.
+  let More = $state<Component<{ rest: string[] }>>();
   const screens = { receipts: Receipts, spending: Spending };
-  const Screen = $derived(route.tab === 'backup' ? Backup : screens[route.tab]);
+  const Screen = $derived(route.tab === 'more' ? More : screens[route.tab]);
   const items: { tab: Tab; label: string; icon: IconName }[] = [
     { tab: 'receipts', label: 'Receipts', icon: 'receipt' },
     { tab: 'spending', label: 'Spending', icon: 'chart' },
+    { tab: 'more', label: 'More', icon: 'more' },
   ];
 
   // Spatial transitions between screens where the browser supports them (Safari 18+).
@@ -37,14 +38,14 @@
 
   const preload = () => {
     loadEditor();
-    loadBackup().then((m) => (Backup = m.default));
+    loadMore().then((m) => (More = m.default));
   };
   $effect(() => {
     const t = setTimeout(preload, 800);
     return () => clearTimeout(t);
   });
   $effect(() => {
-    if (route.tab === 'backup') preload();
+    if (route.tab === 'more') preload();
   });
 
   // On iOS the installed app and a Safari tab have separate storage (ARCHITECTURE §5).
@@ -63,12 +64,14 @@
 <svelte:window onhashchange={navigate} />
 
 <nav class="tabbar" aria-label="Main" inert={editing}>
-  <a href="#/receipts" aria-current={route.tab === 'receipts' || route.tab === 'backup' ? 'page' : undefined}><Icon name={items[0].icon} />{items[0].label}</a>
+  <a href="#/receipts" aria-current={route.tab === 'receipts' ? 'page' : undefined}><Icon name={items[0].icon} />{items[0].label}</a>
   <!-- Manual entry for now; photo capture arrives with AI extraction. -->
   <button class="add" onclick={() => go('receipts/new')}>
     <span class="disc"><Icon name="plus" size={20} stroke={2.4} /></span>Add
   </button>
-  <a href="#/spending" aria-current={route.tab === 'spending' ? 'page' : undefined}><Icon name={items[1].icon} />{items[1].label}</a>
+  {#each items.slice(1) as it (it.tab)}
+    <a href="#/{it.tab}" aria-current={route.tab === it.tab ? 'page' : undefined}><Icon name={it.icon} />{it.label}</a>
+  {/each}
 </nav>
 
 <main>
@@ -100,7 +103,7 @@
 
   .tabbar {
     position: fixed; inset: auto 0 0 0; z-index: 10;
-    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    display: grid; grid-template-columns: repeat(4, 1fr);
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--bar);

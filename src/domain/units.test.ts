@@ -29,6 +29,8 @@ test('count-only line uses the user-entered pack size', () => {
 test('per item and per litre', () => {
   expect(unitPrice({ paid: 1000, quantity: 3, measure: null }, { compareBy: 'item', packSize: null })).toBe(333);
   expect(unitPrice({ paid: 2500, quantity: 1, measure: { amount: 1500, unit: 'ml' } }, { compareBy: 'volume', packSize: null })).toBe(1667);
+  // per item still uses the count when the line or pack size is a weight: 2 bags of 5 kg for 258 kr = 129 kr each
+  expect(unitPrice({ paid: 25800, quantity: 2, measure: { amount: 10000, unit: 'g' } }, { compareBy: 'item', packSize: { amount: 5000, unit: 'g' } })).toBe(12900);
 });
 
 test('never invents a unit price', () => {

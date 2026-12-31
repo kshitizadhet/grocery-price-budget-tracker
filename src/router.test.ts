@@ -15,7 +15,7 @@ test('picks a spatial transition', () => {
   expect(transition(p('#/receipts/a'), p('#/receipts/a/edit'))).toBe('modal-in');
   expect(transition(p('#/receipts/new'), p('#/receipts/b'))).toBe('modal-out');
   expect(transition(p('#/receipts'), p('#/spending'))).toBe('none');
-  expect(transition(p('#/receipts'), p('#/backup'))).toBe('push');
-  expect(transition(p('#/backup'), p('#/receipts'))).toBe('pop');
-  expect(transition(p('#/backup'), p('#/spending'))).toBe('none');
+  expect(transition(p('#/more'), p('#/more/products'))).toBe('push');
+  expect(transition(p('#/more/products/a'), p('#/more/products'))).toBe('pop');
+  expect(transition(p('#/more/backup'), p('#/spending'))).toBe('none');
 });

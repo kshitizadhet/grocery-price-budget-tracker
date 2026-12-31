@@ -43,12 +43,10 @@
 {:else if rest[0]}
   {#key rest[0]}<ReceiptDetail id={rest[0]} />{/key}
 {:else}
-  <NavBar title="Receipts">
-    {#snippet right()}<a class="link nav" href="#/backup">Backup</a>{/snippet}
-  </NavBar>
+  <NavBar title="Receipts" />
   {#if remind}
     <div class="group">
-      <a class="row chev" href="#/backup">
+      <a class="row chev" href="#/more/backup">
         <div class="grow">
           Back up your receipts
           <div class="sub">
@@ -84,5 +82,4 @@
   .empty p { margin: 0 auto 8px; max-width: 30ch; }
   .lead { color: var(--text); font-size: var(--fs-title3); font-weight: 600; }
   .empty .btn { margin-top: 20px; }
-  .nav { display: inline-flex; align-items: center; text-decoration: none; }
 </style>

@@ -18,3 +18,14 @@ export function formatDay(iso: string): string {
 /** "December 2026" from "2026-12" or "2026-12-30". */
 export const formatMonth = (iso: string) =>
   new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(local(iso.slice(0, 7)));
+
+const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+/** Whole local days from `iso` to `todayIso` (both YYYY-MM-DD). */
+export const daysBetween = (iso: string, todayIso: string) => Math.round((local(todayIso).getTime() - local(iso).getTime()) / 86_400_000);
+/** "today", "yesterday", "5 days ago"; older than 4 weeks: "3 months ago" etc. */
+export function ago(iso: string, todayIso = today()): string {
+  const d = daysBetween(iso, todayIso);
+  if (d < 28) return relative.format(-d, 'day');
+  if (d < 365) return relative.format(-Math.round(d / 30.4), 'month');
+  return relative.format(-Math.round(d / 365), 'year');
+}

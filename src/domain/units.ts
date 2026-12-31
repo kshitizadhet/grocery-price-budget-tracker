@@ -28,18 +28,21 @@ type PricedLine = { paid: Ore; quantity: number | null; measure: Measure | null 
 type ProductUnits = { compareBy: CompareBy; packSize: Measure | null };
 
 /**
- * Øre per kg, per litre or per item (DATA_MODEL §4). Measure source: line measure → quantity × pack size →
- * plain count. null when the units don't fit the product's compareBy, or paid ≤ 0 (refunds, free items):
+ * Øre per kg, per litre or per item (DATA_MODEL §4). Measure source, the first in the compared unit: line measure →
+ * quantity × pack size → plain count. null when the units don't fit the product's compareBy, or paid ≤ 0 (refunds, free items):
  * never a guessed price.
  */
 export function unitPrice(line: PricedLine, product: ProductUnits): Ore | null {
   if (line.paid <= 0) return null;
-  const m: Measure | null =
-    line.measure ??
-    (line.quantity != null && product.packSize
-      ? { amount: line.quantity * product.packSize.amount, unit: product.packSize.unit }
-      : line.quantity != null ? { amount: line.quantity, unit: 'item' } : null);
-  if (!m || m.amount <= 0 || m.unit !== BASE_FOR[product.compareBy]) return null;
+  const q = line.quantity;
+  const sources: (Measure | null)[] = [
+    line.measure,
+    q != null && product.packSize ? { amount: q * product.packSize.amount, unit: product.packSize.unit } : null,
+    q != null ? { amount: q, unit: 'item' } : null,
+  ];
+  // The first source in the unit being compared: "2 × 5 kg bag" is 10 kg per kg, and 2 bags per item.
+  const m = sources.find((s) => s?.unit === BASE_FOR[product.compareBy]);
+  if (!m || m.amount <= 0) return null;
   return Math.round(m.unit === 'item' ? line.paid / m.amount : (line.paid * 1000) / m.amount);
 }
 
@@ -60,3 +63,11 @@ export function formatMeasure(m: Measure): string {
 
 export const PER: Record<CompareBy, string> = { weight: 'kg', volume: 'l', item: 'stk' };
 export const formatUnitPrice = (ore: Ore, by: CompareBy) => `${formatNOK(ore)}/${PER[by]}`;
+
+/** What was bought: "2 × 1 l", "512 g", "3 stk", or '' when unknown. */
+export function formatAmount(quantity: number | null, measure: Measure | null): string {
+  if (quantity && measure) return `${num.format(quantity)} × ${formatMeasure({ amount: measure.amount / quantity, unit: measure.unit })}`;
+  if (measure) return formatMeasure(measure);
+  if (quantity) return `${num.format(quantity)} stk`;
+  return '';
+}

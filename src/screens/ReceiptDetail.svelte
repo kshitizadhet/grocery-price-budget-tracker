@@ -1,12 +1,14 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
+  import type { Component } from 'svelte';
   import { deleteReceipt, restoreReceipt } from '../db/receipts';
-  import { db } from '../db/schema';
+  import { db, type Product } from '../db/schema';
   import { formatDay } from '../domain/dates';
   import { formatNOK } from '../domain/money';
   import { go } from '../router';
   import LineRow from '../ui/LineRow.svelte';
   import NavBar from '../ui/NavBar.svelte';
+  import Sheet from '../ui/Sheet.svelte';
   import { showToast } from '../ui/toast.svelte';
 
   let { id }: { id: string } = $props();
@@ -22,6 +24,18 @@
   const unmatched = $derived(($lines ?? []).filter((l) => l.kind === 'product' && !l.productId).length);
   // Only explain the grocery spend when it differs from what was charged.
   const breakdown = $derived(!!r && r.grocerySpend !== r.totalPaid);
+
+  // A product's price history, from any of its lines. Loaded on first tap: it isn't part of the app shell.
+  let History = $state<Component<{ productId: string }>>();
+  let historyOf = $state<Product | null>(null);
+  let historyOpen = $state(false);
+  async function showHistory(productId: string) {
+    const p = productById.get(productId);
+    if (!p) return;
+    History ??= (await import('./PriceHistory.svelte')).default;
+    historyOf = p;
+    historyOpen = true;
+  }
 
   // Undo instead of "are you sure?": deleting is reversible for a while.
   async function remove() {
@@ -58,7 +72,7 @@
   </p>
   <div class="group">
     {#each $lines ?? [] as line (line.id)}
-      <LineRow {line} product={line.productId ? productById.get(line.productId) : undefined} />
+      <LineRow {line} product={line.productId ? productById.get(line.productId) : undefined} onclick={line.productId ? () => showHistory(line.productId!) : undefined} />
     {/each}
   </div>
   {#if r.receiptDiscount || r.adjustment || unmatched}
@@ -72,6 +86,13 @@
   <div class="group">
     <button class="row destructive" onclick={remove}>Delete Receipt</button>
   </div>
+{/if}
+
+{#if historyOf && History}
+  <Sheet bind:open={historyOpen} title={historyOf.name} close="Done" onclosed={() => (historyOf = null)}>
+    <History productId={historyOf.id} />
+    <div class="group"><a class="row chev" href="#/more/products/{historyOf.id}"><span class="grow">Product Details</span></a></div>
+  </Sheet>
 {/if}
 
 <style>

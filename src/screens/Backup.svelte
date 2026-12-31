@@ -2,7 +2,7 @@
   import { liveQuery } from 'dexie';
   import { backupFileName, BackupInvalidError, createBackup, parseBackup, restoreBackup, type Restorable } from '../backup/backup';
   import { db } from '../db/schema';
-  import { formatDay, toIsoDate, today } from '../domain/dates';
+  import { ago, formatDay, toIsoDate, today } from '../domain/dates';
   import NavBar from '../ui/NavBar.svelte';
   import Sheet from '../ui/Sheet.svelte';
   import { showToast } from '../ui/toast.svelte';
@@ -21,12 +21,11 @@
   let sheetOpen = $state(false);
   let input: HTMLInputElement;
 
-  const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
   function lastText(at: string | null | undefined) {
     if (at === undefined) return ' ';
     if (at === null) return 'Never';
-    const days = Math.round((Date.parse(today()) - Date.parse(toIsoDate(new Date(at)))) / 86_400_000);
-    return days < 7 ? ago.format(-days, 'day').replace(/^./, (c) => c.toUpperCase()) : formatDay(toIsoDate(new Date(at)));
+    const text = ago(toIsoDate(new Date(at)));
+    return text[0].toUpperCase() + text.slice(1);
   }
   const s = $derived(pending?.summary);
   const iosSwitch = { switch: '' }; // native iOS switch (Safari 17.4+); a checkbox elsewhere
@@ -89,7 +88,7 @@
   }
 </script>
 
-<NavBar title="Backup" back={{ href: '#/receipts', label: 'Receipts' }} />
+<NavBar title="Backup" back={{ href: '#/more', label: 'More' }} />
 
 <div class="group">
   <div class="row"><span class="grow">Last backup</span><span class="end muted">{lastText($lastBackupAt)}</span></div>

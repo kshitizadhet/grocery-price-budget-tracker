@@ -3,5 +3,6 @@
 let editor: Promise<typeof import('./ReceiptEditor.svelte')> | null = null;
 export const loadEditor = () => (editor ??= import('./ReceiptEditor.svelte'));
 
-let backup: Promise<typeof import('./Backup.svelte')> | null = null;
-export const loadBackup = () => (backup ??= import('./Backup.svelte'));
+// The More tab (catalogue, price history, backup) is one lazy chunk, preloaded on idle the same way.
+let more: Promise<typeof import('./More.svelte')> | null = null;
+export const loadMore = () => (more ??= import('./More.svelte'));

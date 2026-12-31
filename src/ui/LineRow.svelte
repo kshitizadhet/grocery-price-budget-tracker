@@ -7,21 +7,14 @@
 
 <script lang="ts">
   import { formatNOK } from '../domain/money';
-  import { formatMeasure, formatUnitPrice, unitPrice } from '../domain/units';
+  import { formatAmount, formatUnitPrice, unitPrice } from '../domain/units';
   import type { LineDraft } from '../db/receipts';
   import type { Product } from '../db/schema';
 
   let { line, product, onclick }: { line: LineDraft; product?: Product; onclick?: () => void } = $props();
 
-  const qty = new Intl.NumberFormat('nb-NO', { maximumFractionDigits: 3 });
   const name = $derived(line.kind !== 'product' ? KIND_LABEL[line.kind] : (product?.name ?? null));
-  const amount = $derived.by(() => {
-    const { quantity: q, measure: m } = line;
-    if (q && m) return `${qty.format(q)} × ${formatMeasure({ amount: m.amount / q, unit: m.unit })}`;
-    if (m) return formatMeasure(m);
-    if (q) return `${qty.format(q)} stk`;
-    return '';
-  });
+  const amount = $derived(formatAmount(line.quantity, line.measure));
   const perUnit = $derived(product && line.kind === 'product' ? unitPrice(line, product) : null);
   const sub = $derived([amount, perUnit != null && product ? formatUnitPrice(perUnit, product.compareBy) : ''].filter(Boolean).join(' · '));
 </script>

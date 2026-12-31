@@ -3,6 +3,7 @@
   import { createProduct } from '../db/catalog';
   import type { LineDraft } from '../db/receipts';
   import { db, type Product } from '../db/schema';
+  import { guessCategory, rankProducts } from '../domain/matching';
   import { formatNOK } from '../domain/money';
   import { LINE_KINDS, type LineKind } from '../domain/receipt';
   import { formatUnitPrice, parseAmount, toMeasure, unitPrice, type CompareBy, type InputUnit, type Measure } from '../domain/units';
@@ -81,16 +82,21 @@
   let newCategory = $state('other');
   let newCompare = $state<CompareBy>('item');
   const categories = liveQuery(() => db.categories.orderBy('sortOrder').toArray());
+  const aliases = liveQuery(() => db.aliases.toArray());
   const q = $derived(query.trim().toLocaleLowerCase('nb'));
-  const matches = $derived(q ? products.filter((p) => !p.archived && p.name.toLocaleLowerCase('nb').includes(q)).slice(0, 6) : []);
+  // Fuzzy, and also by the receipt texts each product is known by: "letmelk" or "TINE LETT" find Lettmelk.
+  const matches = $derived(rankProducts(query, products, $aliases ?? []));
   const exactMatch = $derived(matches.some((p) => p.name.toLocaleLowerCase('nb') === q));
 
   function startCreate() {
     creating = true;
+    newCategory = guessCategory(query); // a suggestion: the picker below can change it
     newCompare = ['kg', 'g'].includes(unit) && size ? 'weight' : ['l', 'dl', 'ml'].includes(unit) && size ? 'volume' : 'item';
   }
   async function create() {
-    const p = await createProduct(query, newCategory, newCompare);
+    // The guess is a built-in category id; if that category was deleted, fall back to Other.
+    const category = ($categories ?? []).some((c) => c.id === newCategory) ? newCategory : 'other';
+    const p = await createProduct(query, category, newCompare);
     productId = p.id;
     creating = false;
     query = '';

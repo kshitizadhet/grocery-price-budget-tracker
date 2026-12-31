@@ -4,9 +4,10 @@
 
   // Bottom sheet on a native <dialog> (focus trap, Esc, inert background). Drag the top area to dismiss:
   // tracks the finger 1:1, keeps the flick's velocity, and can be grabbed again mid-animation.
-  let { open = $bindable(false), title, action, onclosed, children }: {
+  let { open = $bindable(false), title, close = 'Cancel', action, onclosed, children }: {
     open: boolean;
     title: string;
+    close?: string; // 'Done' for a sheet with nothing to cancel
     action?: { label: string; disabled?: boolean; run: () => void };
     onclosed?: () => void; // after the close animation: safe to unmount the sheet
     children: Snippet;
@@ -92,7 +93,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions (drag is a shortcut; Cancel is the accessible way out) -->
     <header onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
       <div class="grabber" aria-hidden="true"></div>
-      <button class="link" onclick={() => dismiss()}>Cancel</button>
+      <button class="link" onclick={() => dismiss()}>{close}</button>
       <h2>{title}</h2>
       <div class="end">
         {#if action}<button class="link strong" disabled={action.disabled} onclick={action.run}>{action.label}</button>{/if}
