@@ -533,7 +533,7 @@ These decisions were agreed after the planning review. They take precedence over
 - **Auto-category order:** the AI-suggested category from the extraction call → a built-in English + Norwegian keyword table → *Other*. Your corrections stick to the product.
 - Products with history can only be **archived**. Archived products disappear from search and list suggestions but stay visible and linked from historical receipts and price history. Products with no history can be deleted.
 - **Stores:** one store per chain (branch names are receipt-name variants). Price history is therefore **chain-level**, a deliberate trade-off. Independent shops are each their own store. Store groups: **Supermarket, Asian, Other**, assignable per store. New stores are suggested from the receipt and only created once you confirm.
-- **Shopping list:** every item is a product. Adding an unknown name creates a lightweight product (name + category, no price yet). Items have a free-text note, and the list has no estimated total. Completed items stay visible until you explicitly clear them.
+- **Shopping list:** every item is a product. Adding an unknown name creates a lightweight product (name + category, no price yet). Items have a free-text note. At the end, the list shows an **expected expense**: the sum of each item's last paid price (ticked items included); items with no price are left out, and it says how many were counted. Completed items stay visible until you explicitly clear them.
 - **Price suggestion:** the cheapest **actual paid** unit price, offers included, among saved receipts in the last 60 days, shown with an **offer badge** when discounted. If there's nothing in the window, the most recent older price is shown and clearly marked outdated.
 
 #### 15.5 AI

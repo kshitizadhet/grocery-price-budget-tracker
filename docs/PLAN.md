@@ -75,4 +75,4 @@ Then polish across the MVP: empty, loading and error states, transitions and she
 - No E2E framework. A manual iPhone checklist per phase, including the fresh-install restore test.
 
 ## Out of scope
-PRS §13, plus: multiple shopping lists, a list estimated total, local OCR, a server proxy, a chart library, AI calls for matching or categorising, currencies other than NOK.
+PRS §13, plus: multiple shopping lists, local OCR, a server proxy, a chart library, AI calls for matching or categorising, currencies other than NOK.

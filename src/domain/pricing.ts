@@ -21,3 +21,22 @@ export function suggestPrice(lines: Observation[], todayIso: string): Suggestion
   if (!pick) return null;
   return { unitPrice: pick.unitPrice, storeId: pick.storeId, date: pick.date, isDiscounted: pick.lineDiscount > 0, stale: !recent.length };
 }
+
+export type PaidLine = { kind: string; paid: Ore; date: string };
+
+/** What the product cost the last time it was bought: the paid amount of its most recent product line. null with no history. */
+export function lastPaid(lines: PaidLine[]): Ore | null {
+  let last: PaidLine | null = null;
+  for (const l of lines) if (l.kind === 'product' && l.paid > 0 && (!last || l.date > last.date)) last = l;
+  return last?.paid ?? null;
+}
+
+/** Expected cost of a shopping list: the sum of each product's last paid price. Products with no price are left out and counted. */
+export function expectedTotal(productIds: string[], linesOf: (id: string) => PaidLine[]): { total: Ore; priced: number } {
+  let total = 0, priced = 0;
+  for (const id of productIds) {
+    const p = lastPaid(linesOf(id));
+    if (p != null) (total += p), priced++;
+  }
+  return { total, priced };
+}

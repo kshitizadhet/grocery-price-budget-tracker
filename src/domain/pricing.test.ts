@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { suggestPrice, type Observation } from './pricing';
+import { expectedTotal, lastPaid, suggestPrice, type Observation } from './pricing';
 
 const today = '2026-12-31';
 const obs = (date: string, unitPrice: number | null, storeId = 'rema', lineDiscount = 0, kind = 'product'): Observation => ({ kind, unitPrice, lineDiscount, storeId, date });
@@ -33,4 +33,23 @@ test('ties go to the more recent date', () => {
 test('nothing in the window: the most recent older price, marked stale (not the cheapest)', () => {
   const s = suggestPrice([obs('2026-06-01', 900, 'a'), obs('2026-09-01', 1200, 'b', 100)], today);
   expect(s).toEqual({ unitPrice: 1200, storeId: 'b', date: '2026-09-01', isDiscounted: true, stale: true });
+});
+
+test('lastPaid takes the most recent product line, ignoring pant, refunds and other kinds', () => {
+  expect(lastPaid([])).toBeNull();
+  expect(lastPaid([
+    { kind: 'product', paid: 2490, date: '2026-12-01' },
+    { kind: 'product', paid: 2290, date: '2026-12-20' },
+    { kind: 'pant', paid: 300, date: '2026-12-25' },
+    { kind: 'product', paid: -2290, date: '2026-12-28' },
+  ])).toBe(2290);
+});
+
+test('expectedTotal sums last prices and leaves out products with none', () => {
+  const lines: Record<string, { kind: string; paid: number; date: string }[]> = {
+    milk: [{ kind: 'product', paid: 2490, date: '2026-12-20' }],
+    rice: [{ kind: 'product', paid: 12900, date: '2026-11-02' }],
+    salt: [],
+  };
+  expect(expectedTotal(['milk', 'rice', 'salt'], (id) => lines[id] ?? [])).toEqual({ total: 15390, priced: 2 });
 });

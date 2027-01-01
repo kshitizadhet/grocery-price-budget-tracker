@@ -6,7 +6,8 @@
   import { addNewToList, addToList, clearCompleted, removeItems, restoreItems, setDone, updateItem } from '../db/shopping';
   import { ago, today } from '../domain/dates';
   import { rankProducts } from '../domain/matching';
-  import { suggestPrice } from '../domain/pricing';
+  import { formatNOK } from '../domain/money';
+  import { expectedTotal, lastPaid, suggestPrice } from '../domain/pricing';
   import { formatUnitPrice } from '../domain/units';
   import Icon from '../ui/Icon.svelte';
   import NavBar from '../ui/NavBar.svelte';
@@ -32,6 +33,11 @@
   const storeName = $derived(new Map(($stores ?? []).map((s) => [s.id, s.name])));
   const todayIso = today();
   const price = (productId: string) => suggestPrice($list?.lines.get(productId) ?? [], todayIso);
+  // No unit price (e.g. no weight on the receipt) but a price paid: show it, as it counts toward the expected expense.
+  function noUnitPrice(productId: string) {
+    const paid = lastPaid($list?.lines.get(productId) ?? []);
+    return paid != null ? `Last paid ${formatNOK(paid)}` : 'No price yet';
+  }
 
   // Grouped by category in the user's order; done items stay in their category, dimmed, at the bottom of it.
   const groups = $derived.by(() => {
@@ -46,6 +52,11 @@
           .flatMap((item) => (productById.has(item.productId) ? [{ item, p: productById.get(item.productId)! }] : [])),
       }))
       .filter((g) => g.rows.length);
+  });
+  // Whole trip, ticked items included: each product's last paid price (PRS §15, shopping list).
+  const expected = $derived.by(() => {
+    const ids = groups.flatMap((g) => g.rows.map((r) => r.p.id));
+    return { ...expectedTotal(ids, (id) => $list?.lines.get(id) ?? []), count: ids.length };
   });
   const doneCount = $derived(($list?.items ?? []).filter((i) => i.done).length);
   const openIds = $derived(new Set(($list?.items ?? []).filter((i) => !i.done).map((i) => i.productId)));
@@ -110,7 +121,7 @@
 
 {#snippet priceLine(p: Product, s: ReturnType<typeof price>)}
   {#if !s}
-    <span class="price none">No price yet</span>
+    <span class="price none">{noUnitPrice(p.id)}</span>
   {:else if s.stale}
     <span class="price stale">Last seen {ago(s.date, todayIso)} · {formatUnitPrice(s.unitPrice, p.compareBy)} · {storeName.get(s.storeId) ?? '…'}</span>
   {:else}
@@ -168,6 +179,16 @@
   </div>
 {/each}
 
+{#if expected.count}
+  <div class="group">
+    <div class="row"><span class="grow">Expected expense</span><strong class="end num total">{expected.priced ? formatNOK(expected.total) : '–'}</strong></div>
+  </div>
+  <p class="group-note">
+    {#if !expected.priced}No prices yet: they come from your saved receipts.
+    {:else}Based on the last price paid for {expected.priced === expected.count ? (expected.count === 1 ? 'the item' : `all ${expected.count} items`) : `${expected.priced} of ${expected.count} items`}.{/if}
+  </p>
+{/if}
+
 {#if editing && History}
   <Sheet bind:open={sheetOpen} title={editingProduct?.name ?? 'Item'} action={{ label: 'Done', run: saveItem }} onclosed={() => (editing = null)}>
     <div class="group">
@@ -214,4 +235,5 @@
   .price.none, .price.stale { color: var(--text-3); }
   .done .name, .done .note, .done .price, .done .price strong { color: var(--text-3); }
   .badge { margin-left: 4px; }
+  .total { color: var(--text); font-weight: 600; }
 </style>

@@ -109,7 +109,7 @@ A separate table so that listing receipts doesn't load image blobs.
 | done, doneAt | done items stay visible, dimmed, in their category, and sort to the bottom of it. They are removed only by the explicit "Clear completed" action. |
 | position | manual order within a category |
 
-A single list, with a free-text note per item and no estimated total.
+A single list, with a free-text note per item. Expected expense = Σ over list products of `lastPaid` (the `paid` of the product's most recent product line); products with no line are left out and reported as "N of M items".
 
 ### `settings` (key/value)
 - `budgets`: `[{ fromMonth: 'YYYY-MM', amount: øre }]`. Editing the budget applies from the current month on, so past months keep the budget they had.
