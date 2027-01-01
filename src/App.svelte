@@ -3,6 +3,7 @@
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
   import { go, isEditor, parse, transition, type Tab } from './router';
   import Receipts from './screens/Receipts.svelte';
+  import ShoppingList from './screens/ShoppingList.svelte';
   import Spending from './screens/Spending.svelte';
   import { loadEditor, loadMore } from './screens/lazy';
   import Icon, { type IconName } from './ui/Icon.svelte';
@@ -13,9 +14,10 @@
   const editing = $derived(isEditor(route));
   // More is a lazy chunk, loaded on idle so it's ready before it's opened.
   let More = $state<Component<{ rest: string[] }>>();
-  const screens = { receipts: Receipts, spending: Spending };
+  const screens = { list: ShoppingList, receipts: Receipts, spending: Spending };
   const Screen = $derived(route.tab === 'more' ? More : screens[route.tab]);
   const items: { tab: Tab; label: string; icon: IconName }[] = [
+    { tab: 'list', label: 'List', icon: 'list' },
     { tab: 'receipts', label: 'Receipts', icon: 'receipt' },
     { tab: 'spending', label: 'Spending', icon: 'chart' },
     { tab: 'more', label: 'More', icon: 'more' },
@@ -64,12 +66,14 @@
 <svelte:window onhashchange={navigate} />
 
 <nav class="tabbar" aria-label="Main" inert={editing}>
-  <a href="#/receipts" aria-current={route.tab === 'receipts' ? 'page' : undefined}><Icon name={items[0].icon} />{items[0].label}</a>
+  {#each items.slice(0, 2) as it (it.tab)}
+    <a href="#/{it.tab}" aria-current={route.tab === it.tab ? 'page' : undefined}><Icon name={it.icon} />{it.label}</a>
+  {/each}
   <!-- Manual entry for now; photo capture arrives with AI extraction. -->
   <button class="add" onclick={() => go('receipts/new')}>
     <span class="disc"><Icon name="plus" size={20} stroke={2.4} /></span>Add
   </button>
-  {#each items.slice(1) as it (it.tab)}
+  {#each items.slice(2) as it (it.tab)}
     <a href="#/{it.tab}" aria-current={route.tab === it.tab ? 'page' : undefined}><Icon name={it.icon} />{it.label}</a>
   {/each}
 </nav>
@@ -103,7 +107,7 @@
 
   .tabbar {
     position: fixed; inset: auto 0 0 0; z-index: 10;
-    display: grid; grid-template-columns: repeat(4, 1fr);
+    display: grid; grid-template-columns: repeat(5, 1fr);
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: var(--bar);

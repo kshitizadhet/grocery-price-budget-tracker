@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest';
 import { parse, transition } from './router';
 
-test('parses tab and sub-path from hash, defaults to receipts', () => {
+test('parses tab and sub-path from hash, defaults to the list', () => {
   expect(parse('#/receipts/abc/edit')).toEqual({ tab: 'receipts', rest: ['abc', 'edit'] });
   expect(parse('#/spending')).toEqual({ tab: 'spending', rest: [] });
-  expect(parse('')).toEqual({ tab: 'receipts', rest: [] });
-  expect(parse('#/list')).toEqual({ tab: 'receipts', rest: [] });
+  expect(parse('')).toEqual({ tab: 'list', rest: [] });
+  expect(parse('#/list')).toEqual({ tab: 'list', rest: [] });
+  expect(parse('#/nope')).toEqual({ tab: 'list', rest: [] });
 });
 
 test('picks a spatial transition', () => {
