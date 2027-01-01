@@ -185,7 +185,7 @@ Manual entries get the same likely/possible checks.
 1. Normalise the text: lowercase, strip æøå diacritics only for comparison, collapse whitespace, remove pack-size tokens such as "5KG" and prices.
 2. Exact alias match (store-specific first, then global) → auto-mapped, marked ✓.
 3. Fuzzy match against non-archived product names and aliases (token overlap + trigram similarity). The best candidate is shown as a **suggestion** that needs one tap to confirm. Never auto-accepted below the exact-alias level.
-4. No candidate → "Create product" with the AI's suggested name, category and compareBy pre-filled.
+4. No candidate (neither by receipt text nor by the AI's suggested name) → the line is shown as a **New** product with the AI's name, category and a compareBy from its measure (weight / volume / item). The product is created in the save transaction; "Change" in the line sheet cancels it. Two lines with the same new name share one product.
 5. Confirming a mapping writes an alias, so next time it is an exact match.
 
 ## 8. Backup format

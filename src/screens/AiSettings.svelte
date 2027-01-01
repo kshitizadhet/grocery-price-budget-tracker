@@ -81,7 +81,7 @@
 </p>
 
 <p class="group-label"><span>About your keys</span></p>
-<p class="group-note">
+<p class="group-note solo">
   Keys are stored only on this device and are never included in backups. Scripts on this page could read a key, and so could
   someone with your unlocked phone. Use a key made just for this app, with a spending limit where the provider offers one,
   and replace it if in doubt. Free tiers may use your receipts to train their models.
@@ -123,5 +123,6 @@
 <style>
   .plain { border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; }
   .ok { color: var(--ok); font-weight: 600; }
+  .solo { margin-top: 0; } /* .group-note tucks under a group; this one follows a label */
   .group-note a { color: var(--accent); }
 </style>

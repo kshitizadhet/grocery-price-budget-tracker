@@ -5,7 +5,7 @@
   import { PROVIDERS, type ProviderConfig } from '../ai/provider';
   import { findStore, type AiDraft, type LineHint } from '../ai/validate';
   import { createStore, updateStore } from '../db/catalog';
-  import { findLikelyDuplicates, ReceiptInvalidError, saveReceipt, type LineDraft, type ReceiptDraft } from '../db/receipts';
+  import { findLikelyDuplicates, ReceiptInvalidError, saveReceipt, type LineDraft, type NewProduct, type ReceiptDraft } from '../db/receipts';
   import { db, type Image, type Receipt, type StoreGroup } from '../db/schema';
   import { formatDay, today } from '../domain/dates';
   import { formatNOK } from '../domain/money';
@@ -46,6 +46,7 @@
   let scanning = $state(!!scanFile);
   let image = $state.raw<Image | null>(null); // saved with the receipt, in the same transaction
   let hints = $state.raw<Record<string, LineHint>>({});
+  let newProducts = $state<Record<string, NewProduct>>({}); // by line id, created on save
   let warnings = $state<string[]>([]);
   let storeText = $state<string | null>(null);
   let readBy = $state('');
@@ -67,6 +68,7 @@
     showDiscount = d.receiptDiscount > 0;
     lines = d.lines;
     hints = d.hints;
+    newProducts = d.newProducts;
     warnings = d.warnings;
     storeText = d.storeText;
     readBy = `${PROVIDERS[cfg.provider].label} (${cfg.model})`;
@@ -101,7 +103,8 @@
   });
 
   const productById = $derived(new Map(($products ?? []).map((p) => [p.id, p])));
-  const unmatched = $derived(lines.filter((l) => l.kind === 'product' && !l.productId).length);
+  const isNew = (l: LineDraft) => l.kind === 'product' && !l.productId && !!l.id && !!newProducts[l.id];
+  const unmatched = $derived(lines.filter((l) => l.kind === 'product' && !l.productId && !isNew(l)).length);
   const linesSum = $derived(lines.reduce((s, l) => s + l.paid, 0));
   const diff = $derived(totalPaid == null ? null : reconcileDiff({ date, totalPaid, receiptDiscount: receiptDiscount ?? 0, adjustment, lines }));
   const problems = $derived(totalPaid == null || !lines.length ? [] : receiptProblems(current()).filter((p) => !p.startsWith("Lines don't add up")));
@@ -109,9 +112,10 @@
 
   // Line editing
   let editing = $state<number | 'new' | null>(null);
-  function saveLine(l: LineDraft) {
+  function saveLine(l: LineDraft, keepNew: boolean) {
     if (editing === 'new') lines.push(l);
     else if (editing != null) lines[editing] = l;
+    if (!keepNew && l.id) delete newProducts[l.id];
   }
 
   // Store picker with inline create
@@ -154,7 +158,7 @@
       if (duplicates.length) return (dupSheet = true);
     }
     try {
-      const savedId = await saveReceipt(draft, image ?? undefined);
+      const savedId = await saveReceipt(draft, image ?? undefined, $state.snapshot(newProducts));
       snapshot = JSON.stringify(current());
       await learnStoreName();
       location.replace('#/receipts/' + savedId);
@@ -227,7 +231,7 @@
       </p>
       <div class="group">
         {#each lines as line, i (line.id ?? i)}
-          <LineRow {line} product={line.productId ? productById.get(line.productId) : undefined} onclick={() => (editing = i)} />
+          <LineRow {line} product={line.productId ? productById.get(line.productId) : undefined} newName={isNew(line) ? newProducts[line.id!].name : undefined} onclick={() => (editing = i)} />
         {/each}
         <button class="row action" onclick={() => (editing = 'new')}>Add Line</button>
       </div>
@@ -280,6 +284,7 @@
     line={editing === 'new' ? null : lines[editing]}
     products={$products ?? []}
     hint={editing === 'new' ? undefined : hints[lines[editing].id ?? '']}
+    pendingNew={editing === 'new' || !isNew(lines[editing]) ? undefined : newProducts[lines[editing].id!]}
     onsave={saveLine}
     ondelete={editing === 'new' ? undefined : () => typeof editing === 'number' && lines.splice(editing, 1)}
     onclose={() => (editing = null)}

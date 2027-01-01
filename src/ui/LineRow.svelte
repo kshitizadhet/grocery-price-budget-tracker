@@ -11,9 +11,10 @@
   import type { LineDraft } from '../db/receipts';
   import type { Product } from '../db/schema';
 
-  let { line, product, onclick }: { line: LineDraft; product?: Product; onclick?: () => void } = $props();
+  // newName: a product that will be created when the receipt is saved.
+  let { line, product, newName, onclick }: { line: LineDraft; product?: Product; newName?: string; onclick?: () => void } = $props();
 
-  const name = $derived(line.kind !== 'product' ? KIND_LABEL[line.kind] : (product?.name ?? null));
+  const name = $derived(line.kind !== 'product' ? KIND_LABEL[line.kind] : (product?.name ?? newName ?? null));
   const amount = $derived(formatAmount(line.quantity, line.measure));
   const perUnit = $derived(product && line.kind === 'product' ? unitPrice(line, product) : null);
   const sub = $derived([amount, perUnit != null && product ? formatUnitPrice(perUnit, product.compareBy) : ''].filter(Boolean).join(' · '));
@@ -23,7 +24,7 @@
   <div class="grow">
     {#if line.rawText}<div class="raw">{line.rawText}</div>{/if}
     <div class="name">
-      {#if name}{name}{:else}<span class="badge warn">Unmatched</span>{/if}
+      {#if name}{name}{#if !product && newName && line.kind === 'product'} <span class="badge">New</span>{/if}{:else}<span class="badge warn">Unmatched</span>{/if}
     </div>
     {#if sub}<div class="sub num">{sub}</div>{/if}
   </div>

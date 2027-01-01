@@ -1,4 +1,6 @@
 import { receiptDiscountShares, receiptProblems, spendSplit } from '../domain/receipt';
+import type { CompareBy } from '../domain/units';
+import { createProduct } from './catalog';
 import { unitPrice } from '../domain/units';
 import { db, type Image, type LineItem, type Product, type Receipt } from './schema';
 
@@ -15,18 +17,27 @@ export class ReceiptInvalidError extends Error {
 // shortcut: plain lowercase/whitespace normalisation; matching.ts (Phase 4) re-normalises on compare.
 export const aliasText = (raw: string) => raw.trim().toLowerCase().replace(/\s+/g, ' ');
 
+export type NewProduct = { name: string; categoryId: string; compareBy: CompareBy };
+
 /**
  * Creates or replaces a receipt with its lines, derived money fields, confirmed aliases and (for a new scan) its
- * receipt image, in one transaction. Throws ReceiptInvalidError (writing nothing) if the receipt doesn't validate or reconcile.
+ * receipt image and the products to create for unmatched lines (by line id), in one transaction.
+ * Throws ReceiptInvalidError (writing nothing) if the receipt doesn't validate or reconcile.
  */
-export async function saveReceipt(draft: ReceiptDraft, image?: Image): Promise<string> {
+export async function saveReceipt(draft: ReceiptDraft, image?: Image, newProducts: Record<string, NewProduct> = {}): Promise<string> {
   const problems = receiptProblems(draft);
   if (image && draft.imageId !== image.id) problems.push('Image does not belong to this receipt');
   if (problems.length) throw new ReceiptInvalidError(problems);
 
   return db.transaction('rw', [db.receipts, db.lineItems, db.products, db.stores, db.aliases, db.images], async () => {
     if (!(await db.stores.get(draft.storeId))) throw new ReceiptInvalidError([`Unknown store ${draft.storeId}`]);
-    const productIds = [...new Set(draft.lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
+    // createProduct reuses a same-name product, so two lines of one new product share it.
+    const lines: LineDraft[] = [];
+    for (const l of draft.lines) {
+      const np = l.id && !l.productId && l.kind === 'product' ? newProducts[l.id] : undefined;
+      lines.push(np ? { ...l, productId: (await createProduct(np.name, np.categoryId, np.compareBy)).id } : l);
+    }
+    const productIds = [...new Set(lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
     const products = new Map<string, Product>();
     (await db.products.bulkGet(productIds)).forEach((p, i) => {
       if (!p) throw new ReceiptInvalidError([`Unknown product ${productIds[i]}`]);
@@ -37,7 +48,7 @@ export async function saveReceipt(draft: ReceiptDraft, image?: Image): Promise<s
     const id = draft.id ?? crypto.randomUUID();
     const existing = await db.receipts.get(id);
     const oldLines = new Map((await db.lineItems.where('receiptId').equals(id).toArray()).map((l) => [l.id, l]));
-    const { lines, ...fields } = draft;
+    const { lines: _, ...fields } = draft;
     const shares = receiptDiscountShares(lines, draft.receiptDiscount);
 
     if (image) await db.images.put(image);

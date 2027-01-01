@@ -1,6 +1,7 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
   import type { LineHint } from '../ai/validate';
+  import type { NewProduct } from '../db/receipts';
   import { createProduct } from '../db/catalog';
   import type { LineDraft } from '../db/receipts';
   import { db, type Product } from '../db/schema';
@@ -12,11 +13,12 @@
   import MoneyInput from '../ui/MoneyInput.svelte';
   import Sheet from '../ui/Sheet.svelte';
 
-  let { line, products, hint, onsave, ondelete, onclose }: {
+  let { line, products, hint, pendingNew, onsave, ondelete, onclose }: {
     line: LineDraft | null;
     products: Product[];
     hint?: LineHint; // from an AI-read line: pre-fills the search and the new product's category
-    onsave: (l: LineDraft) => void;
+    pendingNew?: NewProduct; // a product to be created on save for this line
+    onsave: (l: LineDraft, keepNew: boolean) => void;
     ondelete?: () => void;
     onclose: () => void;
   } = $props();
@@ -39,6 +41,8 @@
   const init = line;
   const initSize = splitMeasure(init?.measure ?? null, init?.quantity ?? null);
   let kind = $state<LineKind>(init?.kind ?? 'product');
+  // svelte-ignore state_referenced_locally
+  let keepNew = $state(!!pendingNew);
   let productId = $state<string | null>(init?.productId ?? null);
   let price = $state<number | null>(init ? (init.kind === 'pant_return' ? -init.originalAmount : init.originalAmount) : null);
   let discount = $state<number | null>(init?.lineDiscount || null);
@@ -110,7 +114,7 @@
   }
   function done() {
     if (!built) return;
-    onsave(built);
+    onsave(built, keepNew && kind === 'product' && !built.productId);
     open = false;
   }
   const compareLabels: [CompareBy, string][] = [['weight', 'Per kg'], ['volume', 'Per litre'], ['item', 'Per item']];
@@ -137,6 +141,11 @@
         <div class="row">
           <div class="grow">{product.name}</div>
           <button class="link" onclick={() => (productId = null)}>Change</button>
+        </div>
+      {:else if keepNew && pendingNew}
+        <div class="row">
+          <div class="grow">{pendingNew.name} <span class="badge">New</span></div>
+          <button class="link" onclick={() => (keepNew = false)}>Change</button>
         </div>
       {:else}
         <label class="field search" for="product-search">
@@ -168,7 +177,8 @@
         {/if}
       {/if}
     </div>
-    {#if !product && !q}<p class="group-note">Optional. You can leave it unmatched and match it later.</p>{/if}
+    {#if keepNew && pendingNew && !product}<p class="group-note">This product is added to your catalogue when you save the receipt.</p>
+    {:else if !product && !q}<p class="group-note">Optional. You can leave it unmatched and match it later.</p>{/if}
   {/if}
 
   {#if kind === 'product' || kind === 'other'}

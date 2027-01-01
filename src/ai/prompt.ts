@@ -48,10 +48,10 @@ ${JSON.stringify(RECEIPT_SCHEMA)}
 Rules:
 - Never guess. If a value is not printed or you can't read it, use null and add a short note to "warnings".
 - Money is in kroner as JSON numbers with a dot: "29,90" on the receipt becomes 29.9. Receipts use a comma as the decimal separator.
-- "total": the amount actually charged at the till (TOTALT / Å BETALE / SUM), after all discounts and bonus.
+- "total": the amount actually charged at the till, after all discounts and bonus. It is printed next to TOTALT, Totalt NOK, Å BETALE, SUM, "Sum 9 varer", BETALT or NOK=, and usually again on the payment line (BANK, Bankkort, Visa, Kort, Kontant, Vipps). Always fill it in when any of these is printed.
 - "date": the purchase date as YYYY-MM-DD.
 - "storeName": the store or chain exactly as printed at the top.${knownStores.length ? ` Known stores: ${knownStores.join(', ')}. Use one of these names if it is clearly the same chain.` : ''}
-- One entry in "lines" per purchased item, in receipt order. "rawText" is the item text exactly as printed.
+- One entry in "lines" per purchased item, in receipt order. "rawText" is only the item name exactly as printed, e.g. "MORELLER" or "BASMATI RIS 5KG": without the VAT rate (15%), the price, or the weight/quantity line printed under it (those go in the number fields).
 - "kind": "product" for groceries and household goods; "pant" for bottle deposit lines (PANT); "pant_return" for a redeemed deposit voucher (Pant retur / panteautomat), with a negative "paid"; "non_grocery" for things that are not groceries (e.g. cash withdrawal / kontantuttak, gift cards, lottery); "other" for bags, fees and anything else.
 - "originalAmount": the line's regular price. "discount": a discount printed for that line (RABATT, Tilbud, a multi-buy or member discount under the item) as a positive number, else 0. "paid" = originalAmount − discount. Attach a discount line to the item it belongs to instead of listing it as its own line.
 - A discount or redeemed bonus on the whole receipt goes in "receiptDiscount" (positive), not in the lines. Earned bonus or cashback for later is ignored.

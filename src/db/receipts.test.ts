@@ -119,3 +119,25 @@ test('saves a scanned receipt image in the same transaction, and nothing when th
   expect((await db.receipts.get(id))?.imageId).toBe('img1');
   expect((await db.images.get('img1'))?.mime).toBe('image/jpeg');
 });
+
+test('creates the new products of a scanned receipt in the same save, once per name, and learns their receipt text', async () => {
+  const d = draft({
+    totalPaid: 2000 + 1000,
+    receiptDiscount: 0,
+    lines: [
+      ln({ id: 'a', rawText: 'MORELLER', originalAmount: 2000, paid: 2000 }),
+      ln({ id: 'b', rawText: 'MORELLER', originalAmount: 1000, paid: 1000 }),
+    ],
+  });
+  const np = { name: 'Moreller', categoryId: 'fruit-veg', compareBy: 'weight' as const };
+  await expect(saveReceipt({ ...d, totalPaid: 1 }, undefined, { a: np, b: np })).rejects.toBeInstanceOf(ReceiptInvalidError);
+  expect(await db.products.count()).toBe(1); // nothing created for a receipt that doesn't save
+  const id = await saveReceipt(d, undefined, { a: np, b: np });
+  const created = (await db.products.toArray()).filter((p) => p.name === 'Moreller');
+  expect(created).toHaveLength(1);
+  expect(created[0]).toMatchObject({ categoryId: 'fruit-veg', compareBy: 'weight' });
+  const lines = await db.lineItems.where('receiptId').equals(id).toArray();
+  expect(lines.every((l) => l.productId === created[0].id)).toBe(true);
+  expect((await db.aliases.where('text').equals('moreller').first())?.productId).toBe(created[0].id);
+  expect(d.lines[0].productId).toBeNull(); // the caller's draft isn't changed
+});

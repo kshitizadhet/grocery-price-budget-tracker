@@ -528,7 +528,7 @@ These decisions were agreed after the planning review. They take precedence over
 - **PDF:** in the MVP only if the chosen AI provider accepts PDFs directly. Otherwise PDF support moves to later; no PDF rendering library is added for the MVP.
 
 #### 15.4 Products, stores, shopping list
-- A **product** is the level you'd write on a shopping list ("Basmati rice"). You decide how fine-grained each product is (e.g. a separate "Basmati rice, India Gate"). Nothing is merged automatically; AI and fuzzy matching only suggest.
+- A **product** is the level you'd write on a shopping list ("Basmati rice"). You decide how fine-grained each product is (e.g. a separate "Basmati rice, India Gate"). Nothing is merged automatically. When an AI-read line has nothing similar in the catalogue, a product is created for it on save (AI name and category, shown as **New** in review and changeable). When something similar exists, AI and fuzzy matching only suggest.
 - Product matching is **local**: exact alias, then fuzzy suggestion, then user confirmation. No separate AI calls for matching or categorising.
 - **Auto-category order:** the AI-suggested category from the extraction call → a built-in English + Norwegian keyword table → *Other*. Your corrections stick to the product.
 - Products with history can only be **archived**. Archived products disappear from search and list suggestions but stay visible and linked from historical receipts and price history. Products with no history can be deleted.

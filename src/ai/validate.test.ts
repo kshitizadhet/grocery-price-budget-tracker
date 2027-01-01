@@ -47,6 +47,14 @@ test('converts kroner to øre and keeps what was printed', () => {
   expect(d.warnings).toEqual([]);
 });
 
+test('accepts money sent as text, and refuses ambiguous text', () => {
+  const d = toDraft(answer({ total: 'kr 1 234,50', receiptDiscount: '10,00', lines: [line({ paid: '29,90' }), line({ paid: '1.234' })] }), catalog, '2026-12-30');
+  expect(d.totalPaid).toBe(123450);
+  expect(d.receiptDiscount).toBe(1000);
+  expect(d.lines.map((l) => l.paid)).toEqual([2990]); // "1.234" could be 1234 or 1,234 kr: left out and reported
+  expect(d.warnings.join()).toMatch(/no price/);
+});
+
 test('fills a missing amount from the other two, and flags amounts that disagree', () => {
   const d = toDraft(answer({
     lines: [
@@ -78,6 +86,24 @@ test('pant return is negative, weighed items keep their weight, odd values becom
   expect(d.lines[2]).toMatchObject({ kind: 'other', quantity: null });
   expect(d.lines).toHaveLength(3); // a line with no price is left out and reported
   expect(d.warnings.join('\n')).toMatch(/date.*looks wrong[\s\S]*SEK[\s\S]*till total[\s\S]*negative[\s\S]*unknown type[\s\S]*quantity[\s\S]*no price[\s\S]*AI: Line 3 is blurry/);
+});
+
+test('a product line with nothing similar gets a product to create; a similar one stays a suggestion', () => {
+  const d = toDraft(answer({
+    lines: [
+      line({ rawText: 'MORELLER', measureAmount: 0.202, measureUnit: 'kg', unitPrice: 99, paid: 20 }), // no AI name: from the receipt text
+      line({ rawText: 'JUICE', suggestedName: 'Orange juice', suggestedCategory: 'Drinks', measureAmount: 1, measureUnit: 'l', paid: 30 }),
+      line({ rawText: 'RIS JASMIN', suggestedName: 'Basmati rice', paid: 40 }), // AI name close to an existing product
+      line({ kind: 'pant', rawText: 'PANT', paid: 3 }),
+    ],
+  }), catalog, '2026-12-30');
+  const [cherries, juice, rice, pant] = d.lines;
+  expect(d.newProducts[cherries.id]).toEqual({ name: 'Moreller', categoryId: 'other', compareBy: 'weight' });
+  expect(d.newProducts[juice.id]).toMatchObject({ name: 'Orange juice', compareBy: 'volume' });
+  expect(d.newProducts[rice.id]).toBeUndefined();
+  expect(d.hints[rice.id].productId).toBe('rice');
+  expect(d.newProducts[pant.id]).toBeUndefined();
+  expect(Object.keys(d.newProducts)).toHaveLength(2);
 });
 
 test('matches stores by receipt-name variant or by chain name inside the printed name', () => {
