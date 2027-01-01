@@ -8,6 +8,7 @@
   import { go } from '../router';
   import LineRow from '../ui/LineRow.svelte';
   import NavBar from '../ui/NavBar.svelte';
+  import Photo from '../ui/Photo.svelte';
   import Sheet from '../ui/Sheet.svelte';
   import { showToast } from '../ui/toast.svelte';
 
@@ -17,6 +18,11 @@
   const lines = liveQuery(() => db.lineItems.where('receiptId').equals(id).sortBy('position'));
   const stores = liveQuery(() => db.stores.toArray());
   const products = liveQuery(() => db.products.toArray());
+  const image = liveQuery(async () => {
+    const imageId = (await db.receipts.get(id))?.imageId;
+    return imageId ? db.images.get(imageId) : undefined;
+  });
+  let photoOpen = $state(false);
 
   const r = $derived($receipt);
   const store = $derived($stores?.find((s) => s.id === r?.storeId));
@@ -83,10 +89,18 @@
     </p>
   {/if}
 
+  {#if $image}
+    <div class="group">
+      <button class="row chev" onclick={() => (photoOpen = true)}><span class="grow">Receipt {$image.mime === 'application/pdf' ? 'PDF' : 'Photo'}</span></button>
+    </div>
+  {/if}
+
   <div class="group">
     <button class="row destructive" onclick={remove}>Delete Receipt</button>
   </div>
 {/if}
+
+{#if $image}<Photo blob={$image.blob} bind:open={photoOpen} />{/if}
 
 {#if historyOf && History}
   <Sheet bind:open={historyOpen} title={historyOf.name} close="Done" onclosed={() => (historyOf = null)}>

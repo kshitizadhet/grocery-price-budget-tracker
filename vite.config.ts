@@ -25,7 +25,11 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+        // The Claude SDK chunk (~100 KB gz) loads on first use only: AI needs the network anyway, so it isn't precached.
+        globIgnores: ['**/anthropic-*.js'],
+      },
     }),
   ],
   test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'] },

@@ -1,8 +1,12 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
-  import { createStore } from '../db/catalog';
+  import { handoff } from '../ai/handoff';
+  import type { Prepared } from '../ai/image';
+  import { PROVIDERS, type ProviderConfig } from '../ai/provider';
+  import { findStore, type AiDraft, type LineHint } from '../ai/validate';
+  import { createStore, updateStore } from '../db/catalog';
   import { findLikelyDuplicates, ReceiptInvalidError, saveReceipt, type LineDraft, type ReceiptDraft } from '../db/receipts';
-  import { db, type Receipt, type StoreGroup } from '../db/schema';
+  import { db, type Image, type Receipt, type StoreGroup } from '../db/schema';
   import { formatDay, today } from '../domain/dates';
   import { formatNOK } from '../domain/money';
   import { reconcileDiff, receiptProblems } from '../domain/receipt';
@@ -10,8 +14,10 @@
   import LineRow from '../ui/LineRow.svelte';
   import MoneyInput from '../ui/MoneyInput.svelte';
   import NavBar from '../ui/NavBar.svelte';
+  import Photo from '../ui/Photo.svelte';
   import Sheet from '../ui/Sheet.svelte';
   import LineSheet from './LineSheet.svelte';
+  import Scan from './Scan.svelte';
 
   let { id }: { id?: string } = $props();
 
@@ -32,6 +38,44 @@
   // svelte-ignore state_referenced_locally
   let loaded = $state(!id); // the editor is keyed by id, so it never changes
   let snapshot = '';
+
+  // A photo or file from the Add sheet is read by AI first; the result fills this editor for review (ARCHITECTURE §6).
+  // svelte-ignore state_referenced_locally
+  const scanFile = id ? null : handoff.file;
+  handoff.file = null;
+  let scanning = $state(!!scanFile);
+  let image = $state.raw<Image | null>(null); // saved with the receipt, in the same transaction
+  let hints = $state.raw<Record<string, LineHint>>({});
+  let warnings = $state<string[]>([]);
+  let storeText = $state<string | null>(null);
+  let readBy = $state('');
+  let photoOpen = $state(false);
+
+  function attach(p: Prepared) {
+    image = p.image;
+    base.imageId = p.image.id;
+    base.fileHash = p.fileHash;
+  }
+  function applyScan(d: AiDraft, p: Prepared, cfg: ProviderConfig) {
+    attach(p);
+    base.source = 'ai';
+    base.extraction = { provider: cfg.provider, model: cfg.model, output: d.output };
+    prevStore = storeId = d.storeId;
+    date = d.date;
+    totalPaid = d.totalPaid;
+    receiptDiscount = d.receiptDiscount || null;
+    showDiscount = d.receiptDiscount > 0;
+    lines = d.lines;
+    hints = d.hints;
+    warnings = d.warnings;
+    storeText = d.storeText;
+    readBy = `${PROVIDERS[cfg.provider].label} (${cfg.model})`;
+    scanning = false;
+  }
+  function manual(p: Prepared | null) {
+    if (p) attach(p);
+    scanning = false;
+  }
 
   // Plain data, not reactive proxies: IndexedDB can't store proxies.
   const current = (): ReceiptDraft =>
@@ -110,12 +154,24 @@
       if (duplicates.length) return (dupSheet = true);
     }
     try {
-      const savedId = await saveReceipt(draft);
+      const savedId = await saveReceipt(draft, image ?? undefined);
       snapshot = JSON.stringify(current());
+      await learnStoreName();
       location.replace('#/receipts/' + savedId);
     } catch (e) {
       console.error(e);
       saveError = e instanceof ReceiptInvalidError ? e.problems.join(' · ') : `Couldn't save (${e instanceof Error ? e.message : e}). Your entries are still here.`;
+    }
+  }
+
+  // The store picked for a receipt whose printed name didn't match: remember that name, so the next scan matches.
+  async function learnStoreName() {
+    const s = $stores?.find((x) => x.id === storeId);
+    if (!s || !storeText || findStore(storeText, [s])) return;
+    try {
+      await updateStore(s.id, { receiptNames: [...s.receiptNames, storeText] });
+    } catch (e) {
+      console.error(e); // the receipt is saved; only the shortcut for next time is lost
     }
   }
 
@@ -135,7 +191,7 @@
   </NavBar>
 
   {#if loaded}
-    <div class="scroll">
+    <div class="scroll" inert={scanning}>
       <div class="group">
         <label class="field" for="store">
           <span>Store</span>
@@ -150,6 +206,20 @@
           <input id="date" type="date" bind:value={date} max={today()} required />
         </label>
       </div>
+      {#if storeText && !storeId}<p class="group-note">The receipt says “{storeText}”. Choose the store, and it will be recognised next time.</p>{/if}
+
+      {#if image}
+        <div class="group">
+          <button class="row chev" onclick={() => (photoOpen = true)}>
+            <span class="grow">Receipt {image.mime === 'application/pdf' ? 'PDF' : 'Photo'}</span>
+            {#if readBy}<span class="end muted">Read by {readBy}</span>{/if}
+          </button>
+        </div>
+      {/if}
+      {#if warnings.length}
+        <p class="group-label"><span>Check these</span></p>
+        <ul class="warnings">{#each warnings as w}<li>{w}</li>{/each}</ul>
+      {/if}
 
       <p class="group-label">
         <span>Lines</span>
@@ -183,7 +253,7 @@
       {#each problems as p}<p class="error">{p}</p>{/each}
     </div>
 
-    <footer aria-live="polite">
+    <footer aria-live="polite" inert={scanning}>
       {#if saveError}
         <p class="status off">{saveError}</p>
       {:else if !lines.length}
@@ -200,17 +270,23 @@
       {/if}
     </footer>
   {/if}
+  {#if scanning && scanFile}
+    <Scan file={scanFile} onresult={applyScan} onmanual={manual} oncancel={leave} />
+  {/if}
 </div>
 
 {#if editing != null}
   <LineSheet
     line={editing === 'new' ? null : lines[editing]}
     products={$products ?? []}
+    hint={editing === 'new' ? undefined : hints[lines[editing].id ?? '']}
     onsave={saveLine}
     ondelete={editing === 'new' ? undefined : () => typeof editing === 'number' && lines.splice(editing, 1)}
     onclose={() => (editing = null)}
   />
 {/if}
+
+{#if image}<Photo blob={image.blob} bind:open={photoOpen} />{/if}
 
 <Sheet bind:open={storeSheet} title="New Store" action={{ label: 'Add', disabled: !newStoreName.trim(), run: addStore }}>
   <div class="group">
@@ -259,6 +335,9 @@
   .left { text-align: left !important; }
   .more { margin: -16px 20px 24px; font-size: var(--fs-sub); }
   .center { justify-content: center; }
+  .muted { color: var(--text-2); font-size: var(--fs-foot); }
+  .warnings { margin: 0 16px 24px; padding: 12px 16px 12px 32px; border-radius: var(--radius); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); font-size: var(--fs-sub); }
+  .warnings li + li { margin-top: 6px; }
   .top { margin-top: 0; }
   footer { max-width: 680px; width: 100%; margin: 0 auto; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); box-shadow: 0 -0.5px 0 var(--separator); }
   .status { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin: 0; font-size: var(--fs-sub); color: var(--text-2); }

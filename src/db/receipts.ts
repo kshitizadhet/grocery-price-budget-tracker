@@ -16,14 +16,15 @@ export class ReceiptInvalidError extends Error {
 export const aliasText = (raw: string) => raw.trim().toLowerCase().replace(/\s+/g, ' ');
 
 /**
- * Creates or replaces a receipt with its lines, derived money fields and confirmed aliases, in one transaction.
- * Throws ReceiptInvalidError (writing nothing) if the receipt doesn't validate or reconcile.
+ * Creates or replaces a receipt with its lines, derived money fields, confirmed aliases and (for a new scan) its
+ * receipt image, in one transaction. Throws ReceiptInvalidError (writing nothing) if the receipt doesn't validate or reconcile.
  */
-export async function saveReceipt(draft: ReceiptDraft): Promise<string> {
+export async function saveReceipt(draft: ReceiptDraft, image?: Image): Promise<string> {
   const problems = receiptProblems(draft);
+  if (image && draft.imageId !== image.id) problems.push('Image does not belong to this receipt');
   if (problems.length) throw new ReceiptInvalidError(problems);
 
-  return db.transaction('rw', [db.receipts, db.lineItems, db.products, db.stores, db.aliases], async () => {
+  return db.transaction('rw', [db.receipts, db.lineItems, db.products, db.stores, db.aliases, db.images], async () => {
     if (!(await db.stores.get(draft.storeId))) throw new ReceiptInvalidError([`Unknown store ${draft.storeId}`]);
     const productIds = [...new Set(draft.lines.flatMap((l) => (l.productId ? [l.productId] : [])))];
     const products = new Map<string, Product>();
@@ -39,6 +40,7 @@ export async function saveReceipt(draft: ReceiptDraft): Promise<string> {
     const { lines, ...fields } = draft;
     const shares = receiptDiscountShares(lines, draft.receiptDiscount);
 
+    if (image) await db.images.put(image);
     await db.receipts.put({ ...fields, id, ...spendSplit(draft), createdAt: existing?.createdAt ?? now, updatedAt: now });
     await db.lineItems.where('receiptId').equals(id).delete();
     await db.lineItems.bulkAdd(

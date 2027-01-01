@@ -1,12 +1,14 @@
 <script lang="ts">
   import { flushSync, type Component } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
+  import { handoff } from './ai/handoff';
   import { go, isEditor, parse, transition, type Tab } from './router';
   import Receipts from './screens/Receipts.svelte';
   import ShoppingList from './screens/ShoppingList.svelte';
   import Spending from './screens/Spending.svelte';
   import { loadEditor, loadMore } from './screens/lazy';
   import Icon, { type IconName } from './ui/Icon.svelte';
+  import Sheet from './ui/Sheet.svelte';
   import { reducedMotion } from './ui/spring';
   import { toast } from './ui/toast.svelte';
 
@@ -61,6 +63,18 @@
   }
 
   const { needRefresh, updateServiceWorker } = useRegisterSW();
+
+  // Add: photo or file goes to the editor, which reads it with AI first (ARCHITECTURE §3, §6).
+  let addOpen = $state(false);
+  function picked(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    handoff.file = file;
+    addOpen = false;
+    go('receipts/new');
+  }
 </script>
 
 <svelte:window onhashchange={navigate} />
@@ -69,8 +83,7 @@
   {#each items.slice(0, 2) as it (it.tab)}
     <a href="#/{it.tab}" aria-current={route.tab === it.tab ? 'page' : undefined}><Icon name={it.icon} />{it.label}</a>
   {/each}
-  <!-- Manual entry for now; photo capture arrives with AI extraction. -->
-  <button class="add" onclick={() => go('receipts/new')}>
+  <button class="add" onclick={() => (addOpen = true)}>
     <span class="disc"><Icon name="plus" size={20} stroke={2.4} /></span>Add
   </button>
   {#each items.slice(2) as it (it.tab)}
@@ -87,6 +100,14 @@
     </aside>
   {/if}
 </main>
+
+<Sheet bind:open={addOpen} title="Add Receipt">
+  <div class="group">
+    <label class="row action">Take Photo<input type="file" accept="image/*" capture="environment" hidden onchange={picked} /></label>
+    <label class="row action">Choose Photo or PDF<input type="file" accept="image/*,application/pdf" hidden onchange={picked} /></label>
+    <button class="row action" onclick={() => { addOpen = false; go('receipts/new'); }}>Enter Manually</button>
+  </div>
+</Sheet>
 
 {#if toast.current}
   <div class="toast" role="status">

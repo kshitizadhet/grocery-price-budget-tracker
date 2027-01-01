@@ -69,7 +69,7 @@ Unique per `text + storeId`, enforced in `saveReceipt` (IndexedDB can't index a 
 | source | `'ai' \| 'manual'` | |
 | imageId | string \| null | |
 | fileHash | string \| null | SHA-256 of the original uploaded bytes, used for exact duplicate detection. |
-| extraction | object \| null | Raw validated AI output, kept unchanged so the original stays separate from corrections (PRS §11). |
+| extraction | object \| null | Raw validated AI output plus the `provider` and `model` that produced it, kept unchanged so the original stays separate from corrections (PRS §11). |
 | duplicateAck | string[] | IDs of receipts the user confirmed this is *not* a duplicate of. |
 | notes | string | |
 
@@ -113,7 +113,7 @@ A single list, with a free-text note per item and no estimated total.
 
 ### `settings` (key/value)
 - `budgets`: `[{ fromMonth: 'YYYY-MM', amount: øre }]`. Editing the budget applies from the current month on, so past months keep the budget they had.
-- `ai`: `{ provider, model, apiKey }`. `apiKey` is **never** exported.
+- `ai`: `{ providers: [{ provider, model, apiKey }] }`, in priority order: the first is the default, the rest are fallbacks. At most one entry per provider. `apiKey` is **never** exported.
 - `lastBackupAt`, `staleDays` (default 60), `schemaVersion`. Receipts since the last backup are counted from `receipts.createdAt`, not stored.
 
 ## 3. Receipt rules

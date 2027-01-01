@@ -17,7 +17,7 @@ Source of truth: `docs/PRS.md` (§15 Decisions wins on conflict). Data model: `d
 | Dates | `Intl` + plain functions | No date library. Purchase dates stored as `YYYY-MM-DD` strings. |
 | Tests | Vitest + `fake-indexeddb` | Unit-test money, units, discounts, price suggestion, backup round-trip. |
 
-Runtime dependencies: `svelte`, `dexie`. That's it.
+Runtime dependencies: `svelte`, `dexie`, and `@anthropic-ai/sdk` for the Claude adapter only. It's a lazy chunk (~100 KB gz) loaded the first time Claude is used, and it isn't precached. Gemini and OpenAI/OpenRouter are plain `fetch`.
 
 **Size budget:** ≤ 100 KB gzipped for the initial app shell, checked in CI. It applies to the shell only. Heavier screens (review, price-history chart, backup) are lazy-loaded route chunks, and no functionality is cut to meet it.
 
@@ -94,13 +94,13 @@ No backend, no keys in public code, no mandatory subscription.
 
 | Provider | Vision | PDF input | Browser CORS | Cost | Notes |
 |---|---|---|---|---|---|
-| Google Gemini (Flash tier) | Yes | Yes | Yes (API key) | Free tier + paid | The free tier may use your requests for training, which fails the privacy condition. The paid tier is a candidate. |
+| Google Gemini (Flash tier) | Yes | Yes | Yes (API key) | Free tier (key from AI Studio, no card) + paid | **First candidate.** The free tier may use your requests for training, which is accepted (PRS §15.5). |
 | OpenAI (small vision model) | Yes | Yes | Yes | Pay-as-you-go, well under 1 kr per receipt | Strict JSON-schema output. |
 | Anthropic Claude (Haiku/Sonnet) | Yes | Yes | Yes, with the `anthropic-dangerous-direct-browser-access` header | Pay-as-you-go | Strong on messy layouts. |
-| OpenRouter | Depends on model | Depends | Yes | Some free models | One key for many models. Useful for experimenting. |
+| OpenRouter | Depends on model | Depends | Yes | Free models (`:free`, daily cap) | **Second candidate / fallback** when Gemini's free limit is hit. One key for many models; quality varies by model. |
 | DeepSeek | **No image input on the official API** (as far as known; re-check) | No | n/a | Cheap | Can't read receipt images. Its only possible use is text-only matching, which doesn't need an LLM. Not recommended. |
 
-**Selection happens in Phase 5** against the minimum conditions and the financially weighted ranking in PRS §15.5. No provider is chosen yet.
+**Selection happens in Phase 5** against the minimum conditions and the financially weighted ranking in PRS §15.5. Free tiers are tried first; a paid provider is chosen only if no free one reads receipts well enough. No provider is chosen yet.
 
 ### Pipeline
 
@@ -116,7 +116,8 @@ file/photo ─► normalise (HEIC→JPEG, downscale; PDF passed through)
 
 - **Provider interface** (the only part the rest of the app sees):
   `extractReceipt(file: Blob, mime: string, hints: { knownStores: string[] }) → Promise<ExtractedReceipt>`.
-  Adding a provider means adding one file. Provider, model and key live in `settings`.
+  Adding a provider means adding one file. Several providers can be set up at once (provider, model and key each, in `settings`), in priority order.
+- **Which provider is used:** always the first in the list. If it fails (rate/daily limit, network, provider error, or output that fails validation), the error screen offers one tap to retry with the next provider, then manual entry. The app never switches on its own, so a paid fallback key is never charged without you choosing it. The review screen shows which provider read the receipt.
 - The prompt asks for a strict JSON schema (see `ExtractedReceipt` in DATA_MODEL) and explains Norwegian receipt conventions: `,` decimals, weighed `kr/kg` lines, `RABATT`/`Tilbud`/loyalty discount lines, `PANT` lines and `Pant retur`. It tells the model **never to guess** quantities or units: missing values come back as `null`.
 - AI output is treated as untrusted input. It is validated, converted to integer øre, and shown with reconciliation warnings. Nothing is saved until the user presses Save in review.
 - Product matching uses local aliases and fuzzy matching. The extraction call also returns a suggested normalised name per line, which is enough, so v1 makes no separate AI matching calls.

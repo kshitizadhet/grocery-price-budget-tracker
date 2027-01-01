@@ -1,5 +1,6 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
+  import type { LineHint } from '../ai/validate';
   import { createProduct } from '../db/catalog';
   import type { LineDraft } from '../db/receipts';
   import { db, type Product } from '../db/schema';
@@ -11,9 +12,10 @@
   import MoneyInput from '../ui/MoneyInput.svelte';
   import Sheet from '../ui/Sheet.svelte';
 
-  let { line, products, onsave, ondelete, onclose }: {
+  let { line, products, hint, onsave, ondelete, onclose }: {
     line: LineDraft | null;
     products: Product[];
+    hint?: LineHint; // from an AI-read line: pre-fills the search and the new product's category
     onsave: (l: LineDraft) => void;
     ondelete?: () => void;
     onclose: () => void;
@@ -77,7 +79,8 @@
   });
 
   // Product search / create
-  let query = $state('');
+  // svelte-ignore state_referenced_locally
+  let query = $state(!productId && hint ? hint.name : '');
   let creating = $state(false);
   let newCategory = $state('other');
   let newCompare = $state<CompareBy>('item');
@@ -85,12 +88,16 @@
   const aliases = liveQuery(() => db.aliases.toArray());
   const q = $derived(query.trim().toLocaleLowerCase('nb'));
   // Fuzzy, and also by the receipt texts each product is known by: "letmelk" or "TINE LETT" find Lettmelk.
-  const matches = $derived(rankProducts(query, products, $aliases ?? []));
+  const ranked = $derived(rankProducts(query, products, $aliases ?? []));
+  // The fuzzy candidate for the receipt text comes first, for one-tap confirmation (DATA_MODEL §7).
+  const suggested = $derived(products.find((p) => p.id === hint?.productId && !p.archived));
+  const matches = $derived(suggested && !ranked.includes(suggested) ? [suggested, ...ranked.slice(0, 5)] : ranked);
   const exactMatch = $derived(matches.some((p) => p.name.toLocaleLowerCase('nb') === q));
 
   function startCreate() {
     creating = true;
-    newCategory = guessCategory(query); // a suggestion: the picker below can change it
+    // a suggestion: the picker below can change it
+    newCategory = hint && query.trim() === hint.name ? hint.categoryId : guessCategory(query);
     newCompare = ['kg', 'g'].includes(unit) && size ? 'weight' : ['l', 'dl', 'ml'].includes(unit) && size ? 'volume' : 'item';
   }
   async function create() {

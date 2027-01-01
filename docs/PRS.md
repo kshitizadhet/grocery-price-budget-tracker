@@ -539,9 +539,9 @@ These decisions were agreed after the planning review. They take precedence over
 #### 15.5 AI
 - **No provider is chosen in advance.** It is picked in Phase 5, behind a modular provider interface.
 - **Key handling:** bring your own key, entered in Settings and stored only in on-device IndexedDB. It's never hardcoded, never committed and **never included in backups**. Settings shows a short note on the risks: page scripts could read it (mitigated by minimal dependencies, no third-party scripts, a strict CSP, no raw HTML rendering); someone with your unlocked device could read it; use a dedicated key with a spending cap and website-address restrictions where the provider supports them, and replace it if in doubt.
+- **Cost first, privacy not required:** the goal is 0 kr. Free tiers and free accounts are preferred even if the provider may use requests for training; you've accepted that for receipt data. Volume is up to ~2–3 receipts/day.
 - **Minimum conditions** (a provider failing any of them is ruled out):
-  - Doesn't train on your requests under the plan you'd use.
-  - About ≤ 20 kr/month at ~2–4 receipts/week, pay-as-you-go with a spending cap, no subscription.
+  - Free tier, or failing that about ≤ 20 kr/month pay-as-you-go with a spending cap. No subscription.
   - Reads images, works directly from the browser, returns strict JSON.
 - **Ranking** (on private real receipts across chains and Asian stores), weighted by financial impact, not just the share of corrected lines:
   1. Receipt total and date read exactly (near-mandatory).
@@ -549,7 +549,8 @@ These decisions were agreed after the planning review. They take precedence over
   3. Quantity and unit errors (they corrupt unit prices).
   4. Line-type errors (pant / non_grocery / product).
   5. Description and category quality (lowest weight).
-  6. Cost and speed as tie-breakers. PDF support is a bonus.
+  6. Speed as a tie-breaker. PDF support is a bonus.
+- **Several providers:** you can set up more than one (e.g. Gemini and Claude), in priority order. The first is always used. If it fails (e.g. free-tier limit), the app offers one tap to retry with the next, then manual entry. It never falls back automatically, so a paid key is only charged when you choose.
 
 #### 15.6 Repository and privacy
 - Public GitHub repository. **Never commit** API keys, real receipt images or PDFs, backups, database files, or any other private user data.

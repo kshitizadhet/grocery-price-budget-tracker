@@ -43,8 +43,8 @@ Ordering principle: get **trustworthy data in and safely backed up** before AI. 
 
 ## Phase 5: AI extraction and provider evaluation (3–4 days)
 - Image pipeline: native decode, downscale, SHA-256, store image.
-- `ai/provider.ts` interface. Settings: provider / model / key, a "Test connection" button, and the key-risk note.
-- **Evaluation first:** collect ~10 real receipts into `private-fixtures/` (Rema, Kiwi, Extra, Meny, Obs, 2–3 Asian stores, pant, discounts, a weighed item, kontantuttak if possible, a PDF). Write ground truth by hand. A small local script scores each candidate on the PRS §15.5 ranking (money error first, then quantities, line types, descriptions), with cost and speed as tie-breakers. Ship the winning adapter (more later as one file each). PDF support depends on the winner (PRS §15.3).
+- `ai/provider.ts` interface. Settings: a list of providers (provider / model / key each), reorderable (first = default), a "Test connection" button per provider, and the key-risk note. Fallback = one-tap "Try with <next provider>" on failure.
+- **Evaluation first:** collect ~10 real receipts into `private-fixtures/` (Rema, Kiwi, Extra, Meny, Obs, 2–3 Asian stores, pant, discounts, a weighed item, kontantuttak if possible, a PDF). Write ground truth by hand. A small local script scores each candidate on the PRS §15.5 ranking (money error first, then quantities, line types, descriptions), with speed as a tie-breaker. Ship adapters for Gemini and Anthropic (Claude) at least; the evaluation sets the recommended default order (more later as one file each). PDF support depends on the winner (PRS §15.3).
 - Prompt + JSON schema, `validate.ts`, matching, duplicate checks → existing review screen.
 - **Committed tests** use hand-written fake extraction outputs only.
 

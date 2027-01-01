@@ -109,3 +109,13 @@ test('likely duplicate: same store, date and total, unless acknowledged', async 
   expect(await findLikelyDuplicates({ ...again, duplicateAck: [id] })).toEqual([]);
   expect(await findLikelyDuplicates({ ...again, id })).toEqual([]); // editing itself
 });
+
+test('saves a scanned receipt image in the same transaction, and nothing when the receipt is invalid', async () => {
+  const image = { id: 'img1', blob: new Blob(['x'], { type: 'image/jpeg' }), mime: 'image/jpeg', bytes: 1 };
+  await expect(saveReceipt(draft({ imageId: 'img1', totalPaid: 1 }), image)).rejects.toBeInstanceOf(ReceiptInvalidError);
+  expect(await db.images.count()).toBe(0);
+  await expect(saveReceipt(draft({ imageId: 'other' }), image)).rejects.toBeInstanceOf(ReceiptInvalidError);
+  const id = await saveReceipt(draft({ imageId: 'img1', fileHash: 'abc' }), image);
+  expect((await db.receipts.get(id))?.imageId).toBe('img1');
+  expect((await db.images.get('img1'))?.mime).toBe('image/jpeg');
+});

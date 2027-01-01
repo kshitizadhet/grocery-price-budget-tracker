@@ -3,6 +3,7 @@
   import { db } from '../db/schema';
   import { ago, toIsoDate } from '../domain/dates';
   import NavBar from '../ui/NavBar.svelte';
+  import AiSettings from './AiSettings.svelte';
   import Backup from './Backup.svelte';
   import Categories from './Categories.svelte';
   import Product from './Product.svelte';
@@ -17,6 +18,7 @@
     stores: await db.stores.count(),
     categories: await db.categories.count(),
     lastBackupAt: ((await db.settings.get('lastBackupAt'))?.value as string | undefined) ?? null,
+    aiProviders: (((await db.settings.get('ai'))?.value as { providers?: unknown[] } | undefined)?.providers ?? []).length,
   }));
 </script>
 
@@ -30,6 +32,8 @@
   <Stores />
 {:else if rest[0] === 'categories'}
   <Categories />
+{:else if rest[0] === 'ai'}
+  <AiSettings />
 {:else if rest[0] === 'backup'}
   <Backup rest={rest.slice(1)} />
 {:else}
@@ -40,6 +44,10 @@
     <a class="row chev" href="#/more/categories"><span class="grow">Categories</span><span class="end muted">{$counts?.categories ?? ''}</span></a>
   </div>
   <div class="group">
+    <a class="row chev" href="#/more/ai">
+      <span class="grow">AI Receipt Reading</span>
+      <span class="end muted">{$counts ? ($counts.aiProviders ? `${$counts.aiProviders} ${$counts.aiProviders === 1 ? 'provider' : 'providers'}` : 'Off') : ''}</span>
+    </a>
     <a class="row chev" href="#/more/backup">
       <span class="grow">Backup</span>
       <span class="end muted">{$counts ? ($counts.lastBackupAt ? ago(toIsoDate(new Date($counts.lastBackupAt))) : 'Never') : ''}</span>
