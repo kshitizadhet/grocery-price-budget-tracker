@@ -128,11 +128,11 @@ export async function restoreBackup(b: Restorable): Promise<void> {
   });
 }
 
-/** Nudge after 14 days or 10 new receipts without a backup (ARCHITECTURE §5). Nothing new to back up: no nudge. */
+/** Nudge after a week or 10 new receipts without a backup (ARCHITECTURE §5). Nothing new to back up: no nudge. */
 export function backupDue(lastBackupAt: string | null, receiptCreatedAts: string[], now: Date): boolean {
   const since = receiptCreatedAts.filter((c) => !lastBackupAt || c > lastBackupAt).length;
   if (!since) return false;
-  return !lastBackupAt || since >= 10 || now.getTime() - Date.parse(lastBackupAt) > 14 * 86_400_000;
+  return !lastBackupAt || since >= 10 || now.getTime() - Date.parse(lastBackupAt) > 7 * 86_400_000;
 }
 
 function invalid(problems: string[]) {

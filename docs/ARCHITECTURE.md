@@ -67,7 +67,7 @@ On desktop (≥ 900px) the tab bar becomes a sidebar and screens use a centred m
 | Limitation | Impact | Mitigation |
 |---|---|---|
 | Safari evicts storage for sites **not** added to the Home Screen after ~7 days without use | Could lose all data | Show "Add to Home Screen" onboarding when not running standalone. Installed PWAs are exempt. Plus backups. |
-| IndexedDB can still be lost (deleting the app icon, "clear website data", phone reset) | Total data loss | Backup is a core feature. Settings shows "last backup N days ago", and a gentle banner appears after 14 days or 10 new receipts. |
+| IndexedDB can still be lost (deleting the app icon, "clear website data", phone reset) | Total data loss | Backup is a core feature. Settings shows "last backup N days ago", and a gentle banner appears after a week or 10 new receipts. |
 | Storage quota | Images take most of the space | Downscale photos to ~1600px on the long edge at JPEG q≈0.8 (~200–400 KB). Show usage via `navigator.storage.estimate()`. |
 | GitHub Pages is static only: no secrets, no custom headers, and the repo must be public on the free plan | No server-side AI proxy; source code is public | BYOK (below). No key is ever in the repo. Personal data only ever lives in the device's IndexedDB, never in the repo. |
 | Sub-path hosting | Broken asset paths | Vite `base: '/<repo>/'` and hash routing. |

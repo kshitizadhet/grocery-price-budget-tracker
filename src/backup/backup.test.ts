@@ -119,14 +119,14 @@ test('a receipt that does not reconcile is a warning, not a refusal', async () =
   expect(parseBackup(JSON.stringify(b)).warnings).toHaveLength(1);
 });
 
-test('backup reminder: after 14 days or 10 new receipts, never with nothing new', () => {
+test('backup reminder: after a week or 10 new receipts, never with nothing new', () => {
   const day = (n: number) => new Date(Date.UTC(2026, 11, n)).toISOString();
   const at = new Date(Date.UTC(2026, 11, 31));
   expect(backupDue(null, [], at)).toBe(false);
   expect(backupDue(null, [day(30)], at)).toBe(true);
   expect(backupDue(day(1), [], at)).toBe(false);
   expect(backupDue(day(1), [day(1)], at)).toBe(false); // created before the backup was taken
-  expect(backupDue(day(20), [day(21)], at)).toBe(false);
-  expect(backupDue(day(10), [day(21)], at)).toBe(true); // 21 days
+  expect(backupDue(day(25), [day(26)], at)).toBe(false); // 6 days
+  expect(backupDue(day(23), [day(26)], at)).toBe(true); // 8 days
   expect(backupDue(day(30), Array.from({ length: 10 }, () => day(31)), at)).toBe(true);
 });
