@@ -32,3 +32,22 @@ export function sameDayLastMonth(receipts: readonly Spend[], today: string): Ore
   if (!inPrev.length) return null;
   return inPrev.filter((r) => Number(r.date.slice(8, 10)) <= day).reduce((s, r) => s + r.grocerySpend, 0);
 }
+
+/** A budget applies from its month until a later entry replaces it. amount null = no budget from then on. */
+export type BudgetEntry = { fromMonth: string; amount: Ore | null };
+
+/** The budget in force for `month` (YYYY-MM), or null when none was set yet. */
+export function budgetFor(budgets: readonly BudgetEntry[], month: string): Ore | null {
+  let best: BudgetEntry | null = null;
+  for (const b of budgets) if (b.fromMonth <= month && (!best || b.fromMonth > best.fromMonth)) best = b;
+  return best?.amount ?? null;
+}
+
+/** Sets the budget from `month` on. Earlier months keep theirs; a same-month entry is replaced. */
+export const setBudget = (budgets: readonly BudgetEntry[], month: string, amount: Ore | null): BudgetEntry[] =>
+  [...budgets.filter((b) => b.fromMonth < month), { fromMonth: month, amount }];
+
+/** One month against its own budget: nothing carries over, so unspent money never rolls into the next month. */
+export function budgetStatus(budget: Ore, spend: Ore) {
+  return { remaining: budget - spend, used: budget > 0 ? spend / budget : 0, over: spend > budget };
+}
