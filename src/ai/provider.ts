@@ -21,7 +21,7 @@ export class AiError extends Error {
 
 // Default models are suggestions, editable in settings. shortcut: hard-coded names go stale, re-check in the Phase 5 evaluation.
 export const PROVIDERS: Record<ProviderId, { label: string; model: string; keyUrl: string; load: () => Promise<Adapter> }> = {
-  gemini: { label: 'Gemini', model: 'gemini-2.5-flash', keyUrl: 'https://aistudio.google.com/apikey', load: () => import('./gemini').then((m) => m.gemini) },
+  gemini: { label: 'Gemini', model: 'gemini-3.5-flash-lite', keyUrl: 'https://aistudio.google.com/apikey', load: () => import('./gemini').then((m) => m.gemini) },
   anthropic: { label: 'Claude', model: 'claude-haiku-5-5', keyUrl: 'https://console.anthropic.com/settings/keys', load: () => import('./anthropic').then((m) => m.anthropic) },
   openai: { label: 'OpenAI', model: 'gpt-5-mini', keyUrl: 'https://platform.openai.com/api-keys', load: () => import('./openai').then((m) => m.openai) },
   openrouter: { label: 'OpenRouter', model: '', keyUrl: 'https://openrouter.ai/settings/keys', load: () => import('./openai').then((m) => m.openai) },

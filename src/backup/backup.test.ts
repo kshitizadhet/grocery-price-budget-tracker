@@ -25,7 +25,7 @@ async function seed() {
   await db.shoppingItems.add({ id: 's1', productId: 'milk', categoryId: 'dairy', note: '2 l', done: false, doneAt: null, position: 0, createdAt: now, updatedAt: now });
   await db.settings.bulkPut([
     { key: 'budgets', value: [{ fromMonth: '2026-12', amount: 600000 }] },
-    { key: 'ai', value: { providers: [{ provider: 'gemini', model: 'gemini-2.5-flash', apiKey: 'sk-secret' }] } },
+    { key: 'ai', value: { providers: [{ provider: 'gemini', model: 'gemini-3.5-flash-lite', apiKey: 'sk-secret' }] } },
   ]);
 }
 
@@ -56,7 +56,7 @@ test('round trip through the file restores an identical database on a fresh inst
   expect(await snapshot()).toEqual(before);
   expect((await db.settings.get('lastBackupAt'))?.value).toBe(JSON.parse(text).exportedAt);
   // The provider and model come back; the key has to be entered again.
-  expect((await db.settings.get('ai'))?.value).toEqual({ providers: [{ provider: 'gemini', model: 'gemini-2.5-flash', apiKey: '' }] });
+  expect((await db.settings.get('ai'))?.value).toEqual({ providers: [{ provider: 'gemini', model: 'gemini-3.5-flash-lite', apiKey: '' }] });
 });
 
 test('a key inside a backup file is never restored, and unknown providers are dropped', async () => {
