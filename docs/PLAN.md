@@ -69,6 +69,11 @@ Then polish across the MVP: empty, loading and error states, transitions and she
 3. Merge import with natural-key remapping (PRS §9).
 4. Merge two products; offline receipt drafts; storage-usage display; "possible duplicate" soft warning.
 
+**Status (2027-01-02):** MVP done. Phase 8 reviewed and deferred; none of it is needed yet. Also parked:
+- Phase 5 provider evaluation: skipped because Gemini reads real receipts well. Run it if a receipt comes out wrong.
+- PDF receipts: only if the chosen AI provider accepts PDFs directly (PRS §15.3).
+- Server proxy to keep the API key off the device (ARCHITECTURE.md, option B).
+
 ## Testing strategy
 - Vitest for `domain/`, `backup/`, `ai/validate.ts`. This is where financial correctness lives.
 - `fake-indexeddb` for the save-receipt transaction and restore.
