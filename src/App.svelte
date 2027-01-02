@@ -40,9 +40,11 @@
     }).finished.finally(() => delete document.documentElement.dataset.nav);
   }
 
+  let moreFailed = $state(false);
   const preload = () => {
-    loadEditor();
-    loadMore().then((m) => (More = m.default));
+    loadEditor().catch(() => {}); // retried when the editor is opened
+    moreFailed = false;
+    loadMore().then((m) => (More = m.default), () => (moreFailed = true));
   };
   $effect(() => {
     const t = setTimeout(preload, 800);
@@ -92,7 +94,10 @@
 </nav>
 
 <main>
-  {#if Screen}<Screen rest={route.rest} />{/if}
+  {#if Screen}<Screen rest={route.rest} />
+  {:else if route.tab === 'more' && moreFailed}
+    <div class="failed"><p>This screen couldn't load. Check your connection.</p><button class="btn" onclick={preload}>Try Again</button></div>
+  {/if}
   {#if showInstall}
     <aside class="install" inert={editing}>
       <p><strong>Install this app</strong> from Safari: Share, then Add to Home Screen. Data in this tab stays separate from the installed app.</p>
@@ -144,8 +149,10 @@
   }
   .tabbar a[aria-current='page'] { color: var(--accent); }
   .tabbar a:active, .add:active { opacity: 0.5; }
-  .add { color: var(--accent); }
   .disc { display: grid; place-items: center; width: 26px; height: 24px; border-radius: 8px; background: var(--accent); color: #fff; }
+
+  .failed { padding: 18vh 40px 0; text-align: center; color: var(--text-2); font-size: var(--fs-sub); }
+  .failed .btn { margin-top: 12px; }
 
   .install { display: flex; align-items: flex-start; gap: 8px; margin: 40px 16px 0; padding: 12px 8px 12px 16px; border-radius: var(--radius); background: var(--fill); font-size: var(--fs-foot); color: var(--text-2); }
   .install p { margin: 0; flex: 1; padding-top: 1px; }

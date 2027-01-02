@@ -12,7 +12,9 @@ export const today = () => toIsoDate(new Date());
 export function formatDay(iso: string): string {
   const d = local(iso);
   const year = d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
-  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year }).format(d);
+  // Two parts: en-GB puts a comma after the weekday only when the year is shown.
+  const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' }).format(d);
+  return `${weekday}, ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year }).format(d)}`;
 }
 
 /** "December 2026" from "2026-12" or "2026-12-30". */

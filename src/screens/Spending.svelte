@@ -25,7 +25,8 @@
       return { ...m, b, s: b == null ? null : budgetStatus(b, m.spend) };
     }),
   );
-  const last = $derived($receipts ? sameDayLastMonth($receipts, now) : null);
+  // Skipped in the first week: a day or two of receipts against last month's first days says nothing.
+  const last = $derived($receipts && Number(now.slice(8, 10)) >= 7 ? sameDayLastMonth($receipts, now) : null);
   const diff = $derived(last == null ? null : current.spend - last);
   const lastMonthName = new Intl.DateTimeFormat('en-GB', { month: 'long' }).format(new Date(previousMonth(thisMonth) + '-15'));
 

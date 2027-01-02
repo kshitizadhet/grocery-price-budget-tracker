@@ -87,7 +87,8 @@
 <style>
   .icon { width: 1.5em; text-align: center; flex: none; }
   .muted { color: var(--text-2); }
-  .move { flex: none; width: 44px; height: 36px; margin: -6px 0; border: 0; border-radius: 8px; background: var(--fill); color: var(--accent); font-size: 1.05rem; }
+  .move { position: relative; flex: none; width: 44px; height: 36px; margin: -6px 0; border: 0; border-radius: 8px; background: var(--fill); color: var(--accent); font-size: 1.05rem; }
+  .move::after { content: ''; position: absolute; inset: -4px 0; } /* 44pt tap target */
   .move:disabled { color: var(--text-3); }
   .move:active { opacity: 0.5; }
 </style>

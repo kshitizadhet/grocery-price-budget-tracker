@@ -131,7 +131,8 @@ a.row:active, button.row:active { background-color: var(--press); transition: no
 .badge.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 
 .segmented { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; margin: 0 16px 24px; }
-.segmented button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 6px 4px; font-size: var(--fs-foot); font-weight: 500; min-height: 32px; }
+.segmented button { position: relative; flex: 1; border: 0; background: none; border-radius: 7px; padding: 6px 4px; font-size: var(--fs-foot); font-weight: 500; min-height: 32px; }
+.segmented button::after { content: ''; position: absolute; inset: -6px 0; } /* 44pt tap target, iOS-sized look */
 .segmented button[aria-pressed='true'] { background: var(--seg-on); font-weight: 600; box-shadow: 0 1px 3px #0000001f, 0 0 0 0.5px #0000000a; }
 
 /* Screen transitions (View Transitions API; skipped where unsupported or with reduced motion). */

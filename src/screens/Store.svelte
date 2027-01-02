@@ -69,10 +69,13 @@
     </form>
   </div>
   <p class="group-note">How this store's name is printed on receipts, including branches. Scanned receipts with these names are matched to {s.name}.</p>
+{:else if $store === undefined && $receipts !== undefined}
+  <p class="gone">This store no longer exists.</p>
 {/if}
 
 <style>
   .muted { color: var(--text-2); }
+  .gone { margin: 0 32px 16px; color: var(--text-2); font-size: var(--fs-sub); }
   code { font-family: ui-monospace, Menlo, monospace; font-size: var(--fs-sub); }
   .field .left { text-align: left; }
   .field .link { min-height: 44px; }
