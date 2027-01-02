@@ -18,8 +18,13 @@
     stores: await db.stores.count(),
     categories: await db.categories.count(),
     lastBackupAt: ((await db.settings.get('lastBackupAt'))?.value as string | undefined) ?? null,
-    aiProviders: (((await db.settings.get('ai'))?.value as { providers?: unknown[] } | undefined)?.providers ?? []).length,
+    aiProviders: (((await db.settings.get('ai'))?.value as { providers?: { apiKey: string }[] } | undefined)?.providers ?? []),
   }));
+  function aiLabel(providers: { apiKey: string }[]) {
+    if (!providers.length) return 'Off';
+    if (!providers.some((c) => c.apiKey)) return 'Key needed'; // restored from a backup, key not re-entered yet
+    return `${providers.length} ${providers.length === 1 ? 'provider' : 'providers'}`;
+  }
 </script>
 
 {#if rest[0] === 'products' && rest[1]}
@@ -46,7 +51,7 @@
   <div class="group">
     <a class="row chev" href="#/more/ai">
       <span class="grow">AI Receipt Reading</span>
-      <span class="end muted">{$counts ? ($counts.aiProviders ? `${$counts.aiProviders} ${$counts.aiProviders === 1 ? 'provider' : 'providers'}` : 'Off') : ''}</span>
+      <span class="end muted">{$counts ? aiLabel($counts.aiProviders) : ''}</span>
     </a>
     <a class="row chev" href="#/more/backup">
       <span class="grow">Backup</span>

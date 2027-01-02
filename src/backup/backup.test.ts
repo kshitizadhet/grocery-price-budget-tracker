@@ -25,7 +25,7 @@ async function seed() {
   await db.shoppingItems.add({ id: 's1', productId: 'milk', categoryId: 'dairy', note: '2 l', done: false, doneAt: null, position: 0, createdAt: now, updatedAt: now });
   await db.settings.bulkPut([
     { key: 'budgets', value: [{ fromMonth: '2026-12', amount: 600000 }] },
-    { key: 'ai', value: { provider: 'x', model: 'y', apiKey: 'sk-secret' } },
+    { key: 'ai', value: { providers: [{ provider: 'gemini', model: 'gemini-2.5-flash', apiKey: 'sk-secret' }] } },
   ]);
 }
 
@@ -55,14 +55,24 @@ test('round trip through the file restores an identical database on a fresh inst
 
   expect(await snapshot()).toEqual(before);
   expect((await db.settings.get('lastBackupAt'))?.value).toBe(JSON.parse(text).exportedAt);
+  // The provider and model come back; the key has to be entered again.
+  expect((await db.settings.get('ai'))?.value).toEqual({ providers: [{ provider: 'gemini', model: 'gemini-2.5-flash', apiKey: '' }] });
+});
+
+test('a key inside a backup file is never restored, and unknown providers are dropped', async () => {
+  const b = await createBackup(false);
+  b.data.settings.push({ key: 'ai', value: { providers: [{ provider: 'gemini', model: 'm', apiKey: 'sk-planted' }, { provider: 'evil', model: 'm', apiKey: 'x' }] } });
+  await restoreBackup(parseBackup(JSON.stringify(b)));
+  expect((await db.settings.get('ai'))?.value).toEqual({ providers: [{ provider: 'gemini', model: 'm', apiKey: '' }] });
 });
 
 test('restore keeps the device API key and never takes one from the file', async () => {
   await seed();
   const parsed = parseBackup(JSON.stringify(await createBackup(true)));
-  await db.settings.put({ key: 'ai', value: { provider: 'x', model: 'y', apiKey: 'sk-device' } });
+  const device = { providers: [{ provider: 'anthropic', model: 'claude-haiku-5-5', apiKey: 'sk-device' }] };
+  await db.settings.put({ key: 'ai', value: device });
   await restoreBackup(parsed);
-  expect((await db.settings.get('ai'))?.value).toMatchObject({ apiKey: 'sk-device' });
+  expect((await db.settings.get('ai'))?.value).toEqual(device);
 });
 
 test('without images, receipts no longer point at an image', async () => {

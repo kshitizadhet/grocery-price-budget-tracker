@@ -2,6 +2,7 @@
 // shortcut: base64 images inside JSON rather than a zip; move to a zip (e.g. fflate) if backups pass ~100 MB.
 import { isIsoDate, LINE_KINDS, reconcileDiff, type ReceiptMoney } from '../domain/receipt';
 import { isMeasure } from '../domain/units';
+import { PROVIDERS } from '../ai/provider';
 import { db, type Setting } from '../db/schema';
 
 export const FORMAT = 'grocery-tracker-backup';
@@ -30,15 +31,25 @@ export type Restorable = {
 
 export class BackupInvalidError extends Error {}
 
-// The device's AI settings (with its API key) are never exported, and a restore never replaces them (PRS §15.5).
-const DEVICE_ONLY = ['ai'];
+// The AI setup travels without its keys: provider and model are backed up, API keys never leave the device (PRS §15.5).
+// Used on export and again on import, so a key inside a file is never restored either. Malformed entries are dropped.
+function withoutKeys(settings: Row[]): Row[] {
+  return settings.flatMap((s) => {
+    if (s.key !== 'ai') return [s];
+    const list: unknown = s.value?.providers;
+    const providers = (Array.isArray(list) ? list : [])
+      .filter((p) => p && typeof p.model === 'string' && Object.hasOwn(PROVIDERS, p.provider))
+      .map((p) => ({ provider: p.provider, model: p.model, apiKey: '' }));
+    return providers.length ? [{ key: 'ai', value: { providers } }] : [];
+  });
+}
 
 export async function createBackup(includeImages: boolean): Promise<Backup> {
   const [data, images] = await db.transaction('r', [...TABLES.map((t) => db[t]), db.images], async () => {
     const data = Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await db[t].toArray()]))) as Data;
     return [data, includeImages ? await db.images.toArray() : []] as const;
   });
-  data.settings = data.settings.filter((s) => !DEVICE_ONLY.includes(s.key));
+  data.settings = withoutKeys(data.settings);
   // Without images, receipts must not point at images the file doesn't contain.
   if (!includeImages) data.receipts = data.receipts.map((r) => ({ ...r, imageId: null }));
   const fileImages = await Promise.all(
@@ -105,7 +116,7 @@ export function parseBackup(text: string): Restorable {
   const dates = d.receipts.map((r) => r.date as string).sort();
   return {
     exportedAt: file.exportedAt,
-    data: { ...d, settings: d.settings.filter((s) => !DEVICE_ONLY.includes(s.key)) },
+    data: { ...d, settings: withoutKeys(d.settings) },
     images: file.images.map((i) => {
       const bytes = fromBase64(i.base64);
       return { id: i.id, mime: i.mime, blob: new Blob([bytes], { type: i.mime }), bytes: bytes.length };
@@ -118,7 +129,9 @@ export function parseBackup(text: string): Restorable {
 /** Replaces all data with the backup in one transaction: any error rolls back and leaves the current data untouched. */
 export async function restoreBackup(b: Restorable): Promise<void> {
   await db.transaction('rw', [...TABLES.map((t) => db[t]), db.images], async () => {
-    const kept = (await db.settings.bulkGet(DEVICE_ONLY)).filter((s): s is Setting => !!s);
+    // A device that already has AI set up keeps it, keys included; otherwise the file's providers arrive without keys.
+    const device = await db.settings.get('ai');
+    const kept: Setting[] = (device?.value as { providers?: unknown[] } | undefined)?.providers?.length ? [device!] : [];
     for (const t of TABLES) await db[t].clear();
     await db.images.clear();
     for (const t of TABLES) await db.table(t).bulkAdd(b.data[t]);

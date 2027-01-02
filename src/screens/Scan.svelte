@@ -15,7 +15,7 @@
     oncancel: () => void;
   } = $props();
 
-  type Step = { kind: 'preparing' } | { kind: 'reading'; label: string } | { kind: 'error'; message: string } | { kind: 'duplicate'; receipt: Receipt } | { kind: 'nokey' };
+  type Step = { kind: 'preparing' } | { kind: 'reading'; label: string } | { kind: 'error'; message: string } | { kind: 'duplicate'; receipt: Receipt } | { kind: 'nokey'; keyMissing: boolean };
   let step = $state<Step>({ kind: 'preparing' });
   let prepared = $state.raw<Prepared | null>(null);
   let providers = $state.raw<ProviderConfig[]>([]);
@@ -40,8 +40,9 @@
     if (prepared.image.mime.startsWith('image/')) preview = URL.createObjectURL(prepared.image.blob);
     const same = await findSameFile(prepared.fileHash);
     if (same) return (step = { kind: 'duplicate', receipt: same });
-    providers = (await loadAiSettings()).providers;
-    if (!providers.length) return (step = { kind: 'nokey' });
+    const all = (await loadAiSettings()).providers;
+    providers = all.filter((c) => c.apiKey); // restored from a backup without its key: skipped until the key is added
+    if (!providers.length) return (step = { kind: 'nokey', keyMissing: all.length > 0 });
     run(0);
   }
 
@@ -85,10 +86,15 @@
         <button class="row action center" onclick={oncancel}>Cancel</button>
       </div>
     {:else}
-      <p class="title">No AI provider set up</p>
-      <p class="note">To read receipts automatically, add a provider and its key in More → AI. You can still enter this receipt by hand.</p>
+      {#if step.kind === 'nokey' && step.keyMissing}
+        <p class="title">AI key needed</p>
+        <p class="note">Your AI provider came back from a backup, but keys are never included. Add the key again in More → AI. You can still enter this receipt by hand.</p>
+      {:else}
+        <p class="title">No AI provider set up</p>
+        <p class="note">To read receipts automatically, add a provider and its key in More → AI. You can still enter this receipt by hand.</p>
+      {/if}
       <div class="group">
-        <button class="row action center" onclick={() => location.replace('#/more/ai')}>Set Up AI</button>
+        <button class="row action center" onclick={() => location.replace('#/more/ai')}>{step.kind === 'nokey' && step.keyMissing ? 'Add Key' : 'Set Up AI'}</button>
         <button class="row action center" onclick={() => onmanual(prepared)}>Enter Manually</button>
       </div>
     {/if}

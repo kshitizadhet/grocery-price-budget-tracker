@@ -1,10 +1,10 @@
 // AI providers behind one interface (ARCHITECTURE §6). Bring your own key: stored only in this device's IndexedDB,
-// never exported (backup.ts DEVICE_ONLY). Adding a provider = one adapter file + one PROVIDERS entry + its CSP host.
+// never exported (backup.ts withoutKeys: only provider and model are). Adding a provider = one adapter file + one PROVIDERS entry + its CSP host.
 import { db } from '../db/schema';
 
 export type ProviderId = 'gemini' | 'anthropic' | 'openai' | 'openrouter';
 export type ProviderConfig = { provider: ProviderId; model: string; apiKey: string };
-/** In priority order: the first is always used, the rest are one-tap fallbacks (PRS §15.5). */
+/** In priority order: the first is always used, the rest are one-tap fallbacks (PRS §15.5). apiKey is '' after a restore until re-entered. */
 export type AiSettings = { providers: ProviderConfig[] };
 
 export type AiFile = { base64: string; mime: string };

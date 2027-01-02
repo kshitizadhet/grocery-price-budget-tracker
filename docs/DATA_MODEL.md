@@ -113,7 +113,7 @@ A single list, with a free-text note per item. Expected expense = Σ over list p
 
 ### `settings` (key/value)
 - `budgets`: `[{ fromMonth: 'YYYY-MM', amount: øre }]`. Editing the budget applies from the current month on, so past months keep the budget they had.
-- `ai`: `{ providers: [{ provider, model, apiKey }] }`, in priority order: the first is the default, the rest are fallbacks. At most one entry per provider. `apiKey` is **never** exported.
+- `ai`: `{ providers: [{ provider, model, apiKey }] }`, in priority order: the first is the default, the rest are fallbacks. At most one entry per provider. `apiKey` is **never** exported: backups carry provider and model with `apiKey: ''`, and a restore keeps the device's own AI settings when it has any.
 - `lastBackupAt`, `staleDays` (default 60), `schemaVersion`. Receipts since the last backup are counted from `receipts.createdAt`, not stored.
 
 ## 3. Receipt rules

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
   import { backupFileName, BackupInvalidError, createBackup, parseBackup, restoreBackup, type Restorable } from '../backup/backup';
+  import { loadAiSettings } from '../ai/provider';
   import { db } from '../db/schema';
   import { ago, formatDay, toIsoDate, today } from '../domain/dates';
   import NavBar from '../ui/NavBar.svelte';
@@ -19,6 +20,8 @@
   let error = $state('');
   let pending = $state.raw<Restorable | null>(null); // raw: IndexedDB can't store $state proxies
   let sheetOpen = $state(false);
+  // Set after a restore: backups carry the AI provider and model, never the key (PRS §15.5).
+  let needsAiKey = $state<'setup' | 'key' | null>(null);
   let input: HTMLInputElement;
 
   function lastText(at: string | null | undefined) {
@@ -78,6 +81,8 @@
     busy = true;
     try {
       await restoreBackup(pending);
+      const { providers } = await loadAiSettings();
+      needsAiKey = !providers.length ? 'setup' : providers.some((c) => c.apiKey) ? null : 'key';
       showToast(`Restored ${pending.summary.receipts} ${pending.summary.receipts === 1 ? 'receipt' : 'receipts'}`);
     } catch {
       error = 'Restoring failed, so nothing was changed. Your data is as it was.';
@@ -113,7 +118,16 @@
   <button class="row action" onclick={() => input.click()} disabled={busy}>Restore from Backup…</button>
 </div>
 <input bind:this={input} class="sr" type="file" accept=".json,application/json" onchange={pick} tabindex="-1" aria-hidden="true" />
-{#if error}<p class="error" role="alert">{error}</p>{:else}
+{#if needsAiKey}
+  <div class="group">
+    <a class="row chev" href="#/more/ai"><span class="grow">{needsAiKey === 'key' ? 'Add Your AI Key' : 'Set Up AI Receipt Reading'}</span></a>
+  </div>
+  <p class="group-note">
+    {#if needsAiKey === 'key'}Restored, including your AI provider. Keys are never part of backups, so add yours again to scan receipts.
+    {:else}Restored. This backup has no AI provider. Add one with its key to scan receipts.{/if}
+  </p>
+{/if}
+{#if error}<p class="error" role="alert">{error}</p>{:else if !needsAiKey}
   <p class="group-note">Replaces everything in the app with the backup. You'll see what's in it before anything changes.</p>
 {/if}
 

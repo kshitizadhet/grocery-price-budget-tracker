@@ -68,7 +68,7 @@
     <div class="row">
       <button class="grow plain" onclick={() => open(i)}>
         {PROVIDERS[c.provider].label}
-        <div class="sub">{c.model}{i === 0 ? ' · reads every receipt' : ' · fallback'}</div>
+        <div class="sub">{#if !c.apiKey}<span class="need">Key needed</span>{' · '}{/if}{c.model}{i === 0 ? ' · reads every receipt' : ' · fallback'}</div>
       </button>
       {#if i > 0}<button class="link" onclick={() => moveUp(i)} aria-label="Move {PROVIDERS[c.provider].label} up">Move Up</button>{/if}
     </div>
@@ -82,7 +82,7 @@
 
 <p class="group-label"><span>About your keys</span></p>
 <p class="group-note solo">
-  Keys are stored only on this device and are never included in backups. Scripts on this page could read a key, and so could
+  Keys are stored only on this device and are never included in backups; the provider and model are. Scripts on this page could read a key, and so could
   someone with your unlocked phone. Use a key made just for this app, with a spending limit where the provider offers one,
   and replace it if in doubt. Free tiers may use your receipts to train their models.
 </p>
@@ -123,6 +123,7 @@
 <style>
   .plain { border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; }
   .ok { color: var(--ok); font-weight: 600; }
+  .need { color: var(--warn); font-weight: 500; }
   .solo { margin-top: 0; } /* .group-note tucks under a group; this one follows a label */
   .group-note a { color: var(--accent); }
 </style>
